@@ -38,6 +38,7 @@ public sealed class FirstNightRules
     public int Umi { get; private set; } = -1;
     public double UmiAttackAt { get; private set; } = -1;
     public bool CaughtByUmi { get; private set; }
+    private bool terryAwake;
     public int Terry { get; private set; }
     public int Larry { get; private set; }
     public bool IsBroken(int room) => damaged.Contains(room);
@@ -46,8 +47,22 @@ public sealed class FirstNightRules
     public bool Caught { get; private set; }
     public bool Repairing => repairAt >= 0;
 
-    public FirstNightRules(List<int>[] exits, int circus, int den, Random random, int night = 1, int inactiveCamera = -1, Func<int, bool> available = null, ParkAnimatronicSettings.Profile settings = null)
+    private readonly int restaurant, wheel, pirateShip, station;
+    public int StartingPost(ParkMascot kind) => kind switch
     {
+        ParkMascot.Umi => restaurant,
+        ParkMascot.Falcon => wheel,
+        ParkMascot.Wolf => pirateShip,
+        ParkMascot.Elephant => station,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    public FirstNightRules(List<int>[] exits, int circus, int den, int restaurant, int wheel, int pirateShip, int station, Random random, int night = 1, int inactiveCamera = -1, Func<int, bool> available = null, ParkAnimatronicSettings.Profile settings = null)
+    {
+        this.restaurant = restaurant;
+        this.wheel = wheel;
+        this.pirateShip = pirateShip;
+        this.station = station;
         this.exits = exits;
         this.random = random;
         Settings = settings ?? ParkAnimatronicSettings.Profile.Story(night);
@@ -89,14 +104,14 @@ public sealed class FirstNightRules
     public ParkMascot? Occupant(int destination)
     {
         if (destination < 0) return null;
-        if (ApproachRoom == destination) return Approaching == Visitor.Wolf ? ParkMascot.Wolf : ParkMascot.Falcon;
+        if (ApproachRoom == destination) return Approaching == Visitor.Elephant ? ParkMascot.Elephant : Approaching == Visitor.Wolf ? ParkMascot.Wolf : ParkMascot.Falcon;
         if (ElephantChannel == destination) return ParkMascot.Elephant;
         if (IntruderRoom == destination && Intruder != Visitor.None)
         {
             if (Intruder == Visitor.Wolf) return ParkMascot.Wolf;
             return Intruder == Visitor.Falcon ? ParkMascot.Falcon : ParkMascot.Elephant;
         }
-        if (Terry == destination) return ParkMascot.Terry;
+        if (terryAwake && Terry == destination) return ParkMascot.Terry;
         if (Umi == destination) return ParkMascot.Umi;
         if (Kesha == destination) return ParkMascot.Kesha;
         return null;
@@ -135,12 +150,17 @@ public sealed class FirstNightRules
         if (time < nextUmi || running || Terry == room || AttackAt >= 0) return;
         if (Umi < 0)
         {
-            var neighbours = exits[room];
-            Umi = neighbours[random.Next(neighbours.Count)];
+            Umi = restaurant;
             nextUmi = time + Settings.umiApproach;
         }
         else
         {
+            if (Umi != room && !exits[Umi].Contains(room))
+            {
+                Umi = NextToward(Umi, room);
+                nextUmi = time + Settings.umiApproach;
+                return;
+            }
             Umi = room;
             UmiAttackAt = nextUmi = time + Settings.umiReaction;
         }
@@ -152,11 +172,12 @@ public sealed class FirstNightRules
         {
             if (time < nextKesha || running || hidden || room == Terry || AttackAt >= 0 || Umi >= 0) return;
             var channels = new List<int>();
-            for (int i = 0; i < exits.Length; i++)
+            for (int channel = 0; channel < exits.Length; channel++)
             {
-                // At four outages, allow a dead feed only at the player's current repair site.
-                if (i != inactiveCamera && available?.Invoke(i) != false && (!IsBroken(i) || (damaged.Count >= Settings.outagesForBrokenFeed && CanRepair(i) && i == room)))
-                    channels.Add(i);
+                if (channel == inactiveCamera || available?.Invoke(channel) == false) continue;
+                bool repairableHere = damaged.Count >= Settings.outagesForBrokenFeed &&
+                    channel == room && CanRepair(channel);
+                if (!IsBroken(channel) || repairableHere) channels.Add(channel);
             }
             if (channels.Count == 0) return;
             if (Settings.avoidViewedCamera && channels.Count > 1) channels.Remove(feed);
@@ -207,9 +228,9 @@ public sealed class FirstNightRules
         }
     }
 
-    public void SkipBlockedFalcon(double time)
+    public void SkipBlockedVisit(double time)
     {
-        if (Intruder == Visitor.Falcon) EndVisit(time);
+        if (Intruder != Visitor.None) EndVisit(time);
     }
 
     private void EndVisit(double time)
@@ -222,23 +243,12 @@ public sealed class FirstNightRules
         nextTerry = Math.Max(nextTerry, time + 5);
     }
 
-    private bool StartApproach(Visitor kind, int target, double time)
+    private void StartApproach(Visitor kind, int target, double time)
     {
-        var starts = new List<int>();
-        for (int i = 0; i < exits.Length; i++)
-        {
-            if (i == target || exits[target].Contains(i) || i == inactiveCamera || IsBroken(i)) continue;
-            int step = NextToward(i, target);
-            if (exits[target].Contains(step) && step != inactiveCamera && !IsBroken(step)) starts.Add(i);
-        }
-        if (starts.Count == 0)
-            starts.AddRange(exits[target].FindAll(i => i != inactiveCamera && !IsBroken(i)));
-        if (starts.Count == 0) return false;
         Approaching = kind;
-        ApproachRoom = starts[random.Next(starts.Count)];
+        ApproachRoom = kind == Visitor.Wolf ? pirateShip : kind == Visitor.Elephant ? station : wheel;
         approachTarget = target;
         nextApproachStep = time + Settings.approachStep;
-        return true;
     }
 
     private void AdvanceApproach(double time, int room, bool running)
@@ -250,8 +260,19 @@ public sealed class FirstNightRules
         if (!running && room == ApproachRoom)
         {
             Intruder = Approaching;
+            if (Intruder == Visitor.Elephant)
+            {
+                Response = (ElephantResponse)random.Next(3);
+                if (Response != ElephantResponse.Flash)
+                {
+                    var working = exits[room].FindAll(i => !IsBroken(i));
+                    if (!IsBroken(room)) ElephantChannel = room;
+                    else if (working.Count > 0) ElephantChannel = working[random.Next(working.Count)];
+                    else Response = ElephantResponse.Flash;
+                }
+            }
             IntruderRoom = room;
-            IntruderDeadline = time + (Intruder == Visitor.Wolf ? Settings.wolfReaction : Settings.falconReaction);
+            IntruderDeadline = time + (Intruder == Visitor.Elephant ? Settings.elephantReaction : Intruder == Visitor.Wolf ? Settings.wolfReaction : Settings.falconReaction);
         }
         else if (ApproachRoom != approachTarget || previous != approachTarget) return; // Briefly search the empty target.
         Approaching = Visitor.None;
@@ -270,27 +291,9 @@ public sealed class FirstNightRules
         {
             if (time < nextVisit || running || Terry == room || AttackAt >= 0 || Kesha >= 0 || Umi >= 0) return;
             Visitor next = visitors[visits % visitors.Count];
-            if (next != Visitor.Elephant)
-            {
-                if (StartApproach(next, room, time)) visits++;
-                else nextVisit = time + Settings.approachStep;
-                return;
-            }
-            Intruder = next;
+            StartApproach(next, room, time);
             visits++;
-            if (Intruder == Visitor.Elephant)
-            {
-                Response = (ElephantResponse)random.Next(3);
-                if (Response != ElephantResponse.Flash)
-                {
-                    var working = exits[room].FindAll(i => !IsBroken(i));
-                    if (!IsBroken(room)) ElephantChannel = room;
-                    else if (working.Count > 0) ElephantChannel = working[random.Next(working.Count)];
-                    else Response = ElephantResponse.Flash;
-                }
-            }
-            IntruderRoom = room;
-            IntruderDeadline = time + (Intruder == Visitor.Elephant ? Settings.elephantReaction : Intruder == Visitor.Wolf ? Settings.wolfReaction : Settings.falconReaction);
+            return;
         }
         if (Intruder == Visitor.Elephant && Response == ElephantResponse.Hide)
         {
@@ -316,23 +319,24 @@ public sealed class FirstNightRules
             EndVisit(time);
     }
 
-    public void Tick(double time, int room, bool running, bool canRepair, bool hidden = false, int feed = -1)
+    public void Tick(double time, int room, bool running, bool canRepair, bool hidden = false, int feed = -1, bool peekingFromCover = false)
     {
         if (Caught) return;
+        if (Settings.terry && time >= Settings.terryStart) terryAwake = true;
         if (!running && AttackAt >= 0 && time >= AttackAt) { Caught = true; return; }
         if (running) Depart();
         if (visitors.Count > 0) TickVisit(time, room, running, hidden);
         if (Caught) return;
         if (Approaching == Visitor.None && Intruder == Visitor.None && Settings.kesha) TickKesha(time, room, running, hidden, feed);
         if (Caught) return;
-        if (Approaching == Visitor.None && Intruder == Visitor.None && Settings.umi && Kesha < 0) TickUmi(time, room, running, hidden);
+        if (Approaching == Visitor.None && Intruder == Visitor.None && Settings.umi && Kesha < 0) TickUmi(time, room, running, hidden || peekingFromCover);
         if (Caught) return;
         if (Approaching == Visitor.None && Intruder == Visitor.None && !running && Kesha < 0 && Umi < 0 && Settings.terry && Terry != room && time >= nextTerry)
         {
             Terry = NextToward(Terry, room);
             nextTerry = time + random.Next(Settings.terryStepMin, Math.Max(Settings.terryStepMin, Settings.terryStepMax) + 1);
         }
-        if (Approaching == Visitor.None && Intruder == Visitor.None && !running && Terry == room && AttackAt < 0) AttackAt = time + Settings.terryReaction;
+        if (Approaching == Visitor.None && Intruder == Visitor.None && !running && terryAwake && Terry == room && AttackAt < 0) AttackAt = time + Settings.terryReaction;
 
         if (guarded >= 0 && time >= leaveAt)
         {

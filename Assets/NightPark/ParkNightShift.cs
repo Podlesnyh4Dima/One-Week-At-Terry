@@ -8,6 +8,10 @@ public sealed class ParkNightShift : MonoBehaviour
 {
     private const int LastNight = 7;
     private Transform falcon, wolf, elephant;
+    private AudioSource landmark;
+    private AudioClip railTap, wheelCreak;
+    private int landmarkPost = -1;
+    private double nextLandmarkSound;
     private const float ThreatVolume = .56f;
     private AudioSource effects, background;
     private AudioClip nightHum, metalCreak, distantImpact, cableMoan;
@@ -47,8 +51,8 @@ public sealed class ParkNightShift : MonoBehaviour
     private bool briefing;
     private GUIStyle briefingText;
     private static readonly string[] Briefings = {
-        "Смена с часу до шести утра. Работают камеры у входа и в цирке. До рассвета установи камеры во всех остальных локациях. Оставайся на месте, пока идёт монтаж. Передатчик у хоздвора подключишь после смены.\n\nТерри виден на камерах. Перед перебежкой проверь, свободна ли локация. Услышишь тяжёлые шаги рядом — открой карту и беги в соседнюю локацию.\n\nМеталлический лязг означает, что Ларри сломал камеру. Дождись его ухода, доберись до этой локации и почини камеру.",
-        "Уми выдаёт прерывистый шорох. Когда он станет громче, закрой планшет и нажми «Спрятаться». Оставайся в укрытии, пока шорох не стихнет.",
+        "До шести утра установи камеры по всему парку. У входа и в шатре они уже работают.\n\nНаведи курсор на «Карта» внизу слева и выбери соседнюю локацию. По прибытии нажми «Установить камеру» и дождись конца монтажа. Камеру у хоздвора тоже установи — передатчик подключишь после смены.\n\n«Камеры» внизу справа открывают планшет. Проверь, где Терри. Если он перекрыл путь, обойди его. Слышишь тяжёлые шаги рядом — беги. Металлический лязг означает поломку: дождись ухода Ларри и почини камеру на месте.",
+        "Уми можно заметить на камерах. У твоей локации она покажется со стороны аллеи и пойдёт к посту. Увидишь длинные уши или услышишь тихий шорох — закрой планшет и нажми «Спрятаться». Можно выглянуть и проследить за Уми. Выходи, когда она развернётся и пойдёт обратно.",
         "Кешу выдаёт свист. Переключай камеры и прислушивайся: на его канале свист громче. Смотри на Кешу, пока он не уйдёт. Если камера потеряла сигнал, сначала почини её.",
         null,
         "Следи за Савелием по камерам. Уходи с его пути и выбирай свободную локацию. Если он добрался до тебя, прислушайся к крыльям. Закрой планшет, выйди из укрытия и повернись на звук. Направь фонарик на птицу и нажми ПКМ.",
@@ -63,6 +67,23 @@ public sealed class ParkNightShift : MonoBehaviour
     private static int nextNight = 1;
     public int Number { get; private set; } = 1;
     private Transform terry, larry, umi, kesha;
+    private readonly System.Collections.Generic.Dictionary<ParkMascot, Transform> waiting = new();
+
+    private void PlaceWaitingMascot(ParkMascot kind, float height = 0f)
+    {
+        Transform actor = player.CreateMascot(kind);
+        player.PlaceMascot(actor, rules.StartingPost(kind), kind);
+        actor.position += Vector3.up * height;
+        waiting.Add(kind, actor);
+    }
+
+    private void WakeMascot(ParkMascot kind)
+    {
+        if (!waiting.TryGetValue(kind, out Transform actor)) return;
+        waiting.Remove(kind);
+        actor.gameObject.SetActive(false);
+        Destroy(actor.gameObject);
+    }
     private ParkPostNight postNight;
     public bool IsPostNight => postNight && postNight.Active;
     public bool IsChannelAvailable(int index) => index != GetComponent<ParkRunController>().YardPost ?
@@ -72,6 +93,9 @@ public sealed class ParkNightShift : MonoBehaviour
     public void DrawPostNightOverlay() => postNight.DrawOverlay();
     private int keshaPost = -1;
     private int umiPost = -1;
+    private double umiLeaveStarted;
+    private int umiLeaveRoom = -1;
+    private const float UmiLeaveSeconds = 3f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetSelection()
@@ -149,6 +173,17 @@ public sealed class ParkNightShift : MonoBehaviour
         effects.playOnAwake = false;
         background = gameObject.AddComponent<AudioSource>();
         background.playOnAwake = false;
+        var landmarkObject = new GameObject("Звук локации");
+        landmarkObject.transform.SetParent(transform, false);
+        landmark = landmarkObject.AddComponent<AudioSource>();
+        landmark.playOnAwake = false;
+        landmark.spatialBlend = 1f;
+        landmark.dopplerLevel = 0f;
+        landmark.rolloffMode = AudioRolloffMode.Linear;
+        landmark.minDistance = 2f;
+        landmark.maxDistance = 18f;
+        railTap = CreateEffect(Effect.RailTap, 1.3);
+        wheelCreak = CreateEffect(Effect.WheelCreak, 1.8);
         background.loop = true;
         background.priority = 200;
         nightHum = CreateNightHum();
@@ -196,6 +231,12 @@ public sealed class ParkNightShift : MonoBehaviour
             wingbeat = CreateWarning(false);
             howl = CreateWarning(true);
         }
+        if (terry) player.PlaceMascot(terry, terryPost = rules.Terry, ParkMascot.Terry);
+        if (larry) player.PlaceMascot(larry, larryPost = rules.Larry, ParkMascot.Larry);
+        if (umi) PlaceWaitingMascot(ParkMascot.Umi);
+        if (rules.Settings.falcon) PlaceWaitingMascot(ParkMascot.Falcon, 2.2f);
+        if (rules.Settings.wolf) PlaceWaitingMascot(ParkMascot.Wolf, 1.25f);
+        if (rules.Settings.elephant) PlaceWaitingMascot(ParkMascot.Elephant, 1.38f);
         var lamp = new GameObject("Фонарик");
         lamp.transform.SetParent(transform, false);
         lamp.transform.localPosition = new Vector3(.08f, -.08f, .12f);
@@ -219,7 +260,7 @@ public sealed class ParkNightShift : MonoBehaviour
         else StartNightClock();
     }
 
-    private enum Effect { LeftStep, RightStep, Map, Tablet, TabletOff, ChannelChange, FlashOn, FlashOff, Dawn, Defeat, MetalCreak, DistantImpact, CableMoan }
+    private enum Effect { LeftStep, RightStep, Map, Tablet, TabletOff, ChannelChange, FlashOn, FlashOff, Dawn, Defeat, MetalCreak, DistantImpact, CableMoan, RailTap, WheelCreak }
 
     public void PlayRunStep()
     {
@@ -276,6 +317,7 @@ public sealed class ParkNightShift : MonoBehaviour
             rules.Umi >= 0 || rules.Kesha >= 0;
         background.volume = Mathf.MoveTowards(background.volume, threat ? .055f : .14f,
             Time.unscaledDeltaTime * .15f);
+        UpdateLandmarkSound(elapsed, threat || rules.Approaching != FirstNightRules.Visitor.None);
         if (elapsed < nextDistantSound) return;
         int next = lastDistantSound < 0 ? ambienceRandom.Next(3) :
             (lastDistantSound + 1 + ambienceRandom.Next(2)) % 3;
@@ -283,6 +325,35 @@ public sealed class ParkNightShift : MonoBehaviour
         background.PlayOneShot(clip, .85f);
         lastDistantSound = next;
         nextDistantSound = elapsed + ambienceRandom.Next(80, 131);
+    }
+
+    private void UpdateLandmarkSound(double elapsed, bool threat)
+    {
+        int post = player.IsRunning ? -1 : player.CurrentPost;
+        if (post != landmarkPost)
+        {
+            landmark.Stop();
+            landmark.clip = null;
+            landmarkPost = post;
+            if (post >= 0)
+            {
+                Transform location = player.PostSeat(post).parent;
+                bool station = location.name == "Станция для паровоза";
+                if (station || location.name == "Колесо обозрения")
+                {
+                    landmark.clip = station ? railTap : wheelCreak;
+                    landmark.transform.position = location.TransformPoint(
+                        station ? new Vector3(-1.5f, .8f, -6f) : new Vector3(0f, 4f, 0f));
+                    nextLandmarkSound = elapsed + 1.2;
+                }
+            }
+        }
+        if (!landmark.clip) return;
+        landmark.volume = threat ? .014f : .07f;
+        if (threat || elapsed < nextLandmarkSound) return;
+        landmark.pitch = .95f + .1f * (float)ambienceRandom.NextDouble();
+        landmark.Play();
+        nextLandmarkSound = elapsed + ambienceRandom.Next(16, 29);
     }
 
     private static double Bell(double t, double hz)
@@ -343,6 +414,14 @@ public sealed class ParkNightShift : MonoBehaviour
                     double bend = 2*Math.PI*(218*t + 18*t*t) + 3*Math.Sin(19*t);
                     sound = Math.Pow(Math.Sin(Math.PI*t/duration), 2) *
                         (.28*Math.Sin(bend) + .14*Math.Sin(2.43*bend) + .23*grain);
+                    break;
+                case Effect.RailTap:
+                    sound = .52 * Bell(t, 645) + .25 * Bell(t - .17, 910) + .19 * Bell(t - .51, 645);
+                    break;
+                case Effect.WheelCreak:
+                    double friction = 2 * Math.PI * (310*t - 34*t*t) + .65*Math.Sin(23*t);
+                    sound = Math.Pow(Math.Sin(Math.PI*t/duration), 2) *
+                        (.26*Math.Sin(friction) + .12*Math.Sin(2.07*friction) + .17*grain);
                     break;
                 case Effect.DistantImpact:
                     sound = .68*Bell(t, 83) + .35*Bell(t-.34, 111) +
@@ -421,7 +500,7 @@ public sealed class ParkNightShift : MonoBehaviour
             encounterAudio.clip = cue;
             if (cue) encounterAudio.Play();
         }
-        encounterAudio.volume = ThreatVolume * (cue == scratching && rules.UmiAttackAt < 0 ? .36f :
+        encounterAudio.volume = ThreatVolume * (cue == scratching ? (rules.UmiAttackAt < 0 ? .16f : .38f) :
             cue == chirp && player.SelectedChannel != rules.Kesha ? .46f : .9f);
         if (rules.Failures != heardFailures)
         {
@@ -459,18 +538,24 @@ public sealed class ParkNightShift : MonoBehaviour
             if (routePost != rules.ApproachRoom)
             {
                 bool approachingWolf = rules.Approaching == FirstNightRules.Visitor.Wolf;
-                var actor = approachingWolf ? wolf : falcon;
-                falcon.gameObject.SetActive(!approachingWolf);
+                bool approachingElephant = rules.Approaching == FirstNightRules.Visitor.Elephant;
+                WakeMascot(approachingElephant ? ParkMascot.Elephant : approachingWolf ? ParkMascot.Wolf : ParkMascot.Falcon);
+                var actor = approachingElephant ? elephant : approachingWolf ? wolf : falcon;
+                if (elephant) elephant.gameObject.SetActive(approachingElephant);
+                if (approachingElephant)
+                    foreach (Transform part in elephant) part.gameObject.layer = ParkMascots.SurveillanceLayer;
+                falcon.gameObject.SetActive(!approachingWolf && !approachingElephant);
                 wolf.gameObject.SetActive(approachingWolf);
                 routePost = rules.ApproachRoom;
-                player.PlaceMascot(actor, routePost, approachingWolf ? ParkMascot.Wolf : ParkMascot.Falcon);
-                actor.position += Vector3.up * (approachingWolf ? 1.25f : 2.2f);
+                player.PlaceMascot(actor, routePost, approachingElephant ? ParkMascot.Elephant : approachingWolf ? ParkMascot.Wolf : ParkMascot.Falcon);
+                actor.position += Vector3.up * (approachingElephant ? 1.38f : approachingWolf ? 1.25f : 2.2f);
             }
             return;
         }
         if (routePost >= 0)
         {
             routePost = -1;
+            if (elephant) elephant.gameObject.SetActive(false);
             falcon.gameObject.SetActive(false);
             wolf.gameObject.SetActive(false);
         }
@@ -496,16 +581,17 @@ public sealed class ParkNightShift : MonoBehaviour
                         player.PlaceMascot(elephant, rules.ElephantChannel, ParkMascot.Elephant);
                         elephant.position += Vector3.up * 1.38f;
                     }
-                    else player.PlaceVisitor(elephant, rules.IntruderRoom, true);
+
                 }
-                else if (showWolf) player.PlaceVisitor(wolf, rules.IntruderRoom, true);
-                else if (!player.PlaceFalcon(falcon, rules.IntruderRoom))
+                Transform actor = showElephant ? elephant : showWolf ? wolf : falcon;
+                if ((!showElephant || rules.ElephantChannel < 0) &&
+                    !player.TryPlaceVisitor(actor, rules.IntruderRoom, !showElephant && !showWolf))
                 {
-                    rules.SkipBlockedFalcon(elapsed);
-                    falcon.gameObject.SetActive(false);
+                    rules.SkipBlockedVisit(elapsed);
+                    actor.gameObject.SetActive(false);
                     return;
                 }
-                warning.transform.position = showElephant ? transform.position : (showWolf ? wolf : falcon).position;
+                warning.transform.position = showElephant && rules.ElephantChannel >= 0 ? transform.position : actor.position;
                 warning.clip = showElephant ? trumpet : showWolf ? howl : wingbeat;
                 warning.Play();
             }
@@ -522,7 +608,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     private void OnDestroy()
     {
-        foreach (var clip in new[] { leftStep, rightStep, unfold, tabletOn, tabletOff, channelChange, flashOn, flashOff, dawn, defeat, nightHum, metalCreak, distantImpact, cableMoan })
+        foreach (var clip in new[] { railTap, wheelCreak, leftStep, rightStep, unfold, tabletOn, tabletOff, channelChange, flashOn, flashOff, dawn, defeat, nightHum, metalCreak, distantImpact, cableMoan })
             if (clip) Destroy(clip);
         if (footsteps) Destroy(footsteps);
         if (scratching) Destroy(scratching);
@@ -570,14 +656,36 @@ public sealed class ParkNightShift : MonoBehaviour
                 installationPost = -1;
             }
         }
-        rules.Tick(Math.Min(elapsed, Duration), player.CurrentPost, player.IsRunning, player.CanRepairHere, player.IsHidden, player.ViewedChannel);
+        rules.Tick(Math.Min(elapsed, Duration), player.CurrentPost, player.IsRunning, player.CanRepairHere, player.IsHidden, player.ViewedChannel, player.IsPeeking);
         if (terryPost != rules.Terry) player.PlaceMascot(terry, terryPost = rules.Terry, ParkMascot.Terry);
         if (larryPost != rules.Larry) player.PlaceMascot(larry, larryPost = rules.Larry, ParkMascot.Larry);
         if (umi && umiPost != rules.Umi)
         {
+            if (rules.Umi >= 0) WakeMascot(ParkMascot.Umi);
+            if (rules.Umi < 0 && umiPost >= 0)
+            {
+                umiLeaveRoom = umiPost;
+                umiLeaveStarted = elapsed;
+            }
+            else umiLeaveRoom = -1;
             umiPost = rules.Umi;
-            umi.gameObject.SetActive(umiPost >= 0);
-            if (umiPost >= 0) player.PlaceMascot(umi, umiPost, ParkMascot.Umi);
+            umi.gameObject.SetActive(umiPost >= 0 || umiLeaveRoom >= 0);
+            if (umiPost >= 0 && rules.UmiAttackAt < 0) player.PlaceMascot(umi, umiPost, ParkMascot.Umi);
+        }
+        if (umi && rules.UmiAttackAt >= 0)
+        {
+            float approach = 1f - (float)(rules.UmiAttackAt - elapsed) / Mathf.Max(.1f, rules.Settings.umiReaction);
+            player.ShowUmiApproach(umi, rules.Umi, approach);
+        }
+        if (umiLeaveRoom >= 0)
+        {
+            float remaining = 1f - (float)(elapsed - umiLeaveStarted) / UmiLeaveSeconds;
+            player.ShowUmiApproach(umi, umiLeaveRoom, remaining, leaving: true);
+            if (remaining <= 0f)
+            {
+                umiLeaveRoom = -1;
+                umi.gameObject.SetActive(false);
+            }
         }
         if (kesha && keshaPost != rules.Kesha)
         {
@@ -644,6 +752,7 @@ public sealed class ParkNightShift : MonoBehaviour
     private void FinishNight(bool caught, ParkMascot? collision = null, bool debugSkip = false)
     {
         background.Stop();
+        landmark.Stop();
         if (warning) warning.Stop();
         encounterAudio.Stop();
         effects.Stop();
@@ -676,6 +785,8 @@ public sealed class ParkNightShift : MonoBehaviour
         if (encounterAudio) encounterAudio.Stop();
         foreach (Transform mascot in new[] { terry, larry, umi, kesha })
             if (mascot) mascot.gameObject.SetActive(false);
+        foreach (Transform actor in waiting.Values) Destroy(actor.gameObject);
+        waiting.Clear();
         player.PreparePostNight();
         postNight = gameObject.AddComponent<ParkPostNight>();
         postNight.Begin(player, this);
@@ -712,6 +823,7 @@ public sealed class ParkNightShift : MonoBehaviour
         deathScreen?.Dispose();
         deathScreen = null;
         if (background) background.Stop();
+        if (landmark) landmark.Stop();
         if (effects) effects.Stop();
         if (warning) warning.Stop();
         if (encounterAudio) encounterAudio.Stop();

@@ -47,7 +47,7 @@ public sealed class ParkMainMenu : MonoBehaviour
     private static readonly string[] Notes = {
         "Символ парка. Его положение можно определить по камерам.\nКогда он рядом — меняй локацию.",
         "После его визита камеры теряют сигнал.\nДождись ухода Ларри, прежде чем начинать ремонт.",
-        "Маленькую фигуру легко пропустить.\nУкрытие помогает, пока ты не выглядываешь.",
+        "Маленькую фигуру легко пропустить.\nСпрячься. За Уми можно наблюдать из укрытия, пока она не уйдёт.",
         "Требует внимания к своему каналу.\nНе прерывай наблюдение слишком рано.",
         "Прислушивайся к крыльям.\nФонарик должен быть направлен на угрозу.",
         "Вой становится ближе.\nСначала ослепи его, затем уходи подальше.",
@@ -153,6 +153,11 @@ public sealed class ParkMainMenu : MonoBehaviour
         StopPreview();
         CurrentPage = page;
         if (page == Page.Home) { selected = 0; ShowMascot(0); }
+        else if (page == Page.CustomNight)
+        {
+            for (int i = 0; i < portraits.Length; i++)
+                if (!portraits[i]) portraits[i] = Resources.Load<Texture2D>("CustomNight/" + Kinds[i]);
+        }
         else if (page == Page.Extra) { extraIndex = 0; ShowMascot(0); }
     }
 
@@ -173,6 +178,11 @@ public sealed class ParkMainMenu : MonoBehaviour
     public void ContinueGame()
     {
         if (Loading || !ContinueAvailable) return;
+        if (ParkProgress.CompletedNight >= 7 && ParkProgress.PendingWalk == 0)
+        {
+            OpenPage(Page.CustomNight);
+            return;
+        }
         StartCoroutine(Launch(ParkProgress.ContinueNight));
     }
 
@@ -371,7 +381,7 @@ public sealed class ParkMainMenu : MonoBehaviour
         else DrawNewGameConfirmation();
         GUI.Label(new Rect(72, height - 42, 620, 26), CurrentPage == Page.Home ?
             "↑ ↓  выбор     ENTER  подтвердить" : CurrentPage == Page.Extra ?
-            (Kinds[extraIndex] == ParkMascot.Larry ? "← →  записи     ESC  главное меню" : "← →  записи     ENTER  скример     ESC  главное меню") : "ESC  главное меню · настройки сохраняются", small);
+            (Kinds[extraIndex] == ParkMascot.Larry ? "← →  записи     ESC  главное меню" : "← →  записи     ENTER  скример     ESC  главное меню") : CurrentPage == Page.CustomNight ? "ESC  главное меню" : "ESC  главное меню · настройки сохраняются", small);
         GUI.Label(new Rect(width - 225, height - 42, 210, 26), TerryVisible ? "СИГНАЛ УСТОЙЧИВ" : "ОБЪЕКТ НЕ ОБНАРУЖЕН", small);
         if (fade > 0) Fill(new Rect(0, 0, width, height), new Color(Ink.r, Ink.g, Ink.b, fade));
         GUI.matrix = previous;
@@ -391,6 +401,7 @@ public sealed class ParkMainMenu : MonoBehaviour
         }
         string progress = !ContinueAvailable ? "Продолжение откроется после первой ночи" :
             ParkProgress.PendingWalk != 0 ? $"Сохранено: прогулка после дня {ParkProgress.PendingWalk}" :
+            ParkProgress.CompletedNight >= 7 ? "Доступно: Custom Night" :
             ParkPostNight.HasUnfinishedSegment ? "Сохранено: после первой ночи" : $"Сохранено: ночь {ParkProgress.ContinueNight}";
         GUI.Label(new Rect(91, 548, 450, 40), progress, small);
     }
@@ -413,6 +424,7 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (Row(new Rect(72, 512, 355, 44), "‹  Назад")) OpenPage(Page.Home);
     }
 
+    private readonly Texture2D[] portraits = new Texture2D[Kinds.Length];
     private readonly int[] levels = { 1, 1, 0, 0, 0, 0, 0 };
 
     private void DrawCustomNight()
@@ -421,18 +433,22 @@ public sealed class ParkMainMenu : MonoBehaviour
         GUI.Label(new Rect(76, 150, 570, 36), "Выбери активность каждого противника. 0 — выключен.", body);
         for (int i = 0; i < Names.Length; i++)
         {
-            float y = 202 + i * 42;
-            GUI.Label(new Rect(76, y, 210, 38), Names[i], body);
-            if (Row(new Rect(300, y, 62, 38), "−", levels[i] > 0)) levels[i]--;
-            GUI.Label(new Rect(381, y, 64, 38), levels[i].ToString(), body);
-            if (Row(new Rect(443, y, 62, 38), "+", levels[i] < 20)) levels[i]++;
+            float x = 76 + i % 4 * 246;
+            float y = 194 + i / 4 * 147;
+            Fill(new Rect(x, y, 232, 133), new Color(.035f, .065f, .08f, .95f));
+            GUI.DrawTexture(new Rect(x + 5, y + 11, 104, 104), portraits[i], ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(x + 114, y + 14, 116, 35), Names[i], body);
+            GUI.Label(new Rect(x + 118, y + 53, 105, 34), levels[i] + " / 20", small);
+            if (Row(new Rect(x + 111, y + 85, 51, 36), "−", levels[i] > 0)) levels[i]--;
+            if (Row(new Rect(x + 171, y + 85, 51, 36), "+", levels[i] < 20)) levels[i]++;
+
         }
         if (!Loading && Row(new Rect(72, 524, 340, 44), "Начать ночь"))
         {
             Loading = true;
             ParkNightShift.StartCustomNight(ParkAnimatronicSettings.Profile.FromLevels(levels));
         }
-        if (Row(new Rect(435, 524, 355, 44), "‹  Экстра")) OpenPage(Page.Extra);
+        if (Row(new Rect(435, 524, 355, 44), "‹  Главное меню")) OpenPage(Page.Home);
     }
 
     private void DrawExtra()
@@ -446,8 +462,6 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (Row(new Rect(72, 414, 175, 44), "‹  Назад")) SelectExtra(-1);
         if (Row(new Rect(258, 414, 175, 44), "Вперёд  ›")) SelectExtra(1);
         GUI.Label(new Rect(91, 472, 355, 28), $"ЗАПИСЬ {extraIndex + 1:00} / 07", small);
-        if (!Loading && ParkProgress.CompletedNight >= 7 &&
-            Row(new Rect(435, 524, 355, 44), "Custom Night")) OpenPage(Page.CustomNight);
         if (Row(new Rect(72, 524, 355, 44), "‹  Главное меню")) OpenPage(Page.Home);
     }
 
