@@ -47,6 +47,7 @@ public sealed class ParkRunController : MonoBehaviour
     [SerializeField] private Passage[] passages;
     [SerializeField, Min(0.25f)] private float runSeconds = 6f;
     [SerializeField, Range(0f, 85f)] private float lookAngle = 52f;
+    [SerializeField] private Renderer upperWheelCabin;
 
     private readonly List<Vector3> path = new List<Vector3>();
     private int current;
@@ -75,9 +76,13 @@ public sealed class ParkRunController : MonoBehaviour
     public int ObjectivePost { get; set; } = -1;
     public int CameraCount => posts.Length;
     public int YardPost => Array.FindIndex(posts, p => p.Name == "Мусорка");
+    internal int StationPost => Array.FindIndex(posts, p => p.Name == "Станция для паровоза");
     public Transform PostSeat(int index) => posts[index].seat;
     public string PostName(int index) => posts[index].Name;
     public Camera PostCamera(int index) => posts[index].surveillance;
+    private ParkCameraAnomalies cameraAnomalies;
+    internal ParkCameraAnomalies CameraAnomalies => cameraAnomalies ??= new ParkCameraAnomalies(
+        PostCamera(WheelPost), upperWheelCabin, PostCamera(YardPost), PostSeat(YardPost).parent);
     public int SelectedChannel => liveCamera ? channel : -1;
     private Camera liveCamera;
     private RenderTexture video;
@@ -94,6 +99,7 @@ public sealed class ParkRunController : MonoBehaviour
         mapOpen = false;
         lookingAround = false;
         nextTabHoverAt = Time.unscaledTimeAsDouble + TabHoverCooldown;
+        night.OnCameraSelected(ViewedChannel);
     }
 
     private const float FeedWidthFraction = .73f;
@@ -125,6 +131,7 @@ public sealed class ParkRunController : MonoBehaviour
     private void CloseTablet(bool playSound = false)
     {
         if (!liveCamera) return;
+        night.OnCameraClosed();
         if (playSound) night.PlayTabletClose();
         liveCamera.enabled = false;
         liveCamera.targetTexture = null;
@@ -185,7 +192,7 @@ public sealed class ParkRunController : MonoBehaviour
         int PostNamed(string label) => Array.FindIndex(posts, post => post.Name == label);
         return new FirstNightRules(exits, CircusPost, PostNamed("Черепашье логово"),
             PostNamed("Ресторан"), PostNamed("Колесо обозрения"),
-            PostNamed("Пиратский корабль"), PostNamed("Станция для паровоза"), new System.Random(), number,
+            PostNamed("Пиратский корабль"), StationPost, new System.Random(), number,
             night.IsChannelAvailable(YardPost) ? -1 : YardPost, night.IsChannelAvailable,
             custom ?? (config && config.useCustomSettings ? config.custom : null));
     }
@@ -271,10 +278,8 @@ public sealed class ParkRunController : MonoBehaviour
         IsDirecting = false;
     }
 
-    public Transform CreateMascot(ParkMascot kind)
-    {
-        return ParkMascots.Create(kind, posts[0].cover.GetComponent<Renderer>().sharedMaterial);
-    }
+    internal Material MascotMaterial => posts[0].cover.GetComponent<Renderer>().sharedMaterial;
+    public Transform CreateMascot(ParkMascot kind) => ParkMascots.Create(kind, MascotMaterial);
 
     public bool TryPlaceVisitor(Transform actor, int room, bool flying)
     {
