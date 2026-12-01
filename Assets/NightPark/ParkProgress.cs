@@ -4,11 +4,23 @@ public static class ParkProgress
 {
     public const string MenuScene = "Assets/NightPark/MainMenu.unity";
     public const string GameScene = "Assets/NightPark/NightPark.unity";
+    public const string RecordsScene = "Assets/NightPark/RecordsPostNight.unity";
+    public const string EditScene = "Assets/NightPark/ApartmentPostNight.unity";
+    public const string HomeScene = "Assets/NightPark/HomePostNight.unity";
     private const string CompletedKey = "Terry.Progress.CompletedNight.v1";
     private const string ContinueKey = "Terry.Progress.ContinueNight.v1";
 
     private const string WalkKey = "Terry.Progress.PendingWalk.v1";
+    private const string BusKey = "Terry.Progress.PendingBus.v1";
+    private const string RecordsKey = "Terry.Progress.PendingRecords.v1";
+    private const string UploadKey = "Terry.Progress.ParkUpload.v1";
+    private const string EveningKey = "Terry.Progress.ApartmentEvening.v1";
     public static int PendingWalk => PlayerPrefs.GetInt(WalkKey, 0);
+    public static bool PendingBus => PendingWalk == 2 && PlayerPrefs.GetInt(BusKey, 0) == 1;
+    public static bool PendingRecords => PendingWalk == 3 && PlayerPrefs.HasKey(RecordsKey);
+    public static bool PendingEdit => PendingWalk == 4;
+    public static bool PendingHome => PendingWalk == 5;
+    public static int RecordsCollected => PlayerPrefs.GetInt(RecordsKey, 0);
 
     // Recognise saves created before the main menu was introduced.
     public static int CompletedNight => Mathf.Max(PlayerPrefs.GetInt(CompletedKey, 0),
@@ -27,7 +39,11 @@ public static class ParkProgress
     public static void RecordVictory(int number)
     {
         PlayerPrefs.SetInt(CompletedKey, Mathf.Max(CompletedNight, number));
-        if (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number)) PlayerPrefs.SetInt(WalkKey, number);
+        if (number == 4 || number == 5 || (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number))) PlayerPrefs.SetInt(WalkKey, number);
+        if (number == 2) PlayerPrefs.SetInt(BusKey, 1);
+        if (number == 3) PlayerPrefs.SetInt(RecordsKey, 0);
+        if (number == 4) PlayerPrefs.DeleteKey(UploadKey);
+        if (number == 5) PlayerPrefs.DeleteKey(EveningKey);
         PlayerPrefs.SetInt(ContinueKey, number == 1 ? 1 : Mathf.Min(7, number + 1));
         PlayerPrefs.Save();
     }
@@ -46,9 +62,56 @@ public static class ParkProgress
         PlayerPrefs.Save();
     }
 
+    public static void CompleteBus()
+    {
+        PlayerPrefs.DeleteKey(BusKey);
+        PlayerPrefs.Save();
+    }
+
+    public static void SaveRecordsCollected(int count)
+    {
+        PlayerPrefs.SetInt(RecordsKey, count);
+        PlayerPrefs.Save();
+    }
+
+    public static void CompleteRecords()
+    {
+        PlayerPrefs.DeleteKey(RecordsKey);
+        PlayerPrefs.Save();
+    }
+
+    public static ParkUploadDraft LoadUploadDraft()
+    {
+        string json = PlayerPrefs.GetString(UploadKey, "");
+        return string.IsNullOrEmpty(json) ? new ParkUploadDraft() : JsonUtility.FromJson<ParkUploadDraft>(json) ?? new ParkUploadDraft();
+    }
+
+    public static void SaveUploadDraft(ParkUploadDraft draft)
+    {
+        PlayerPrefs.SetString(UploadKey, JsonUtility.ToJson(draft));
+        PlayerPrefs.Save();
+    }
+
+    public static ApartmentEveningState LoadApartmentEvening()
+    {
+        string json = PlayerPrefs.GetString(EveningKey, "");
+        return string.IsNullOrEmpty(json) ? new ApartmentEveningState() :
+            JsonUtility.FromJson<ApartmentEveningState>(json) ?? new ApartmentEveningState();
+    }
+
+    public static void SaveApartmentEvening(ApartmentEveningState evening)
+    {
+        PlayerPrefs.SetString(EveningKey, JsonUtility.ToJson(evening));
+        PlayerPrefs.Save();
+    }
+
     public static void NewGame()
     {
         PlayerPrefs.DeleteKey(WalkKey);
+        PlayerPrefs.DeleteKey(BusKey);
+        PlayerPrefs.DeleteKey(RecordsKey);
+        PlayerPrefs.DeleteKey(UploadKey);
+        PlayerPrefs.DeleteKey(EveningKey);
         PlayerPrefs.DeleteKey(CompletedKey);
         PlayerPrefs.DeleteKey(ContinueKey);
         ParkPostNight.ResetProgress();

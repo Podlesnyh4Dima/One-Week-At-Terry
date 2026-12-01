@@ -65,6 +65,7 @@ public sealed class ParkNightShift : MonoBehaviour
     private ParkAnimatronicSettings.Profile custom;
     public bool IsCustom => custom != null;
     private static int nextNight = 1;
+    private static bool loadBus;
     public int Number { get; private set; } = 1;
     private Transform terry, larry, umi, kesha;
     private readonly System.Collections.Generic.Dictionary<ParkMascot, Transform> waiting = new();
@@ -85,12 +86,17 @@ public sealed class ParkNightShift : MonoBehaviour
         Destroy(actor.gameObject);
     }
     private ParkPostNight postNight;
-    public bool IsPostNight => postNight && postNight.Active;
-    public bool IsChannelAvailable(int index) => index != GetComponent<ParkRunController>().YardPost ?
+    private ParkRecordsPostNight records;
+    public bool IsPostNight => records || (postNight && postNight.Active);
+    public bool IsChannelAvailable(int index) => records || (index != GetComponent<ParkRunController>().YardPost ?
         (Number != 1 || IsPostNight || installed.Contains(index)) :
-        (IsPostNight ? postNight.SignalConnected : Number > 1 && ParkPostNight.CameraConnected);
+        (IsPostNight ? postNight.SignalConnected : Number > 1 && ParkPostNight.CameraConnected));
 
-    public void DrawPostNightOverlay() => postNight.DrawOverlay();
+    public void DrawPostNightOverlay()
+    {
+        if (records) records.DrawOverlay();
+        else postNight.DrawOverlay();
+    }
     private int keshaPost = -1;
     private int umiPost = -1;
     private double umiLeaveStarted;
@@ -102,6 +108,7 @@ public sealed class ParkNightShift : MonoBehaviour
     {
         nextNight = 1;
         pendingCustom = null;
+        loadBus = false;
     }
 
     public static void StartCustomNight(ParkAnimatronicSettings.Profile profile)
@@ -129,6 +136,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     public bool TryDepart(int next)
     {
+        if (records) return records.CanTravel;
         if (IsPostNight) return postNight.CanTravel;
         if (briefing || completed || !rules.CanDepart(NightTime)) return false;
         if (CheckEntry(next)) return false;
@@ -148,6 +156,33 @@ public sealed class ParkNightShift : MonoBehaviour
     private void Start()
     {
         player = GetComponent<ParkRunController>();
+        var editor = FindFirstObjectByType<ParkEditPostNight>();
+        if (editor)
+        {
+            player.enabled = false;
+            GetComponent<Camera>().enabled = false;
+            GetComponent<AudioListener>().enabled = false;
+            enabled = false;
+            editor.BindArchive(player);
+            return;
+        }
+        records = FindFirstObjectByType<ParkRecordsPostNight>();
+        if (records)
+        {
+            Number = 3;
+            Hour = 6;
+            PreparePlayerSounds();
+            records.Begin(player, this);
+            return;
+        }
+        if (loadBus)
+        {
+            loadBus = false;
+            player.enabled = false;
+            enabled = false;
+            gameObject.AddComponent<ParkBusPostNight>().Begin(player);
+            return;
+        }
         Number = nextNight;
         nextNight = 1;
         custom = pendingCustom;
@@ -169,8 +204,7 @@ public sealed class ParkNightShift : MonoBehaviour
             kesha = player.CreateMascot(ParkMascot.Kesha);
             kesha.gameObject.SetActive(false);
         }
-        effects = gameObject.AddComponent<AudioSource>();
-        effects.playOnAwake = false;
+        PreparePlayerSounds();
         background = gameObject.AddComponent<AudioSource>();
         background.playOnAwake = false;
         var landmarkObject = new GameObject("Звук локации");
@@ -191,15 +225,9 @@ public sealed class ParkNightShift : MonoBehaviour
         metalCreak = CreateEffect(Effect.MetalCreak, 2.6);
         distantImpact = CreateEffect(Effect.DistantImpact, 2.1);
         cableMoan = CreateEffect(Effect.CableMoan, 3.2);
-        leftStep = CreateEffect(Effect.LeftStep, .21);
-        rightStep = CreateEffect(Effect.RightStep, .23);
-        channelChange = CreateEffect(Effect.ChannelChange, .12);
         flashOn = CreateEffect(Effect.FlashOn, .08);
         flashOff = CreateEffect(Effect.FlashOff, .07);
-        unfold = CreateEffect(Effect.Map, .29);
-        tabletOn = CreateEffect(Effect.Tablet, .22);
         dawn = CreateEffect(Effect.Dawn, 1.8);
-        tabletOff = CreateEffect(Effect.TabletOff, .18);
         jumpscare = Resources.Load<AudioClip>("ParkJumpscare");
         deathScreen = new ParkDeathScreen(gameObject);
         defeat = CreateEffect(Effect.Defeat, 1.1);
@@ -258,6 +286,18 @@ public sealed class ParkNightShift : MonoBehaviour
             player.enabled = false;
         }
         else StartNightClock();
+    }
+
+    private void PreparePlayerSounds()
+    {
+        effects = gameObject.AddComponent<AudioSource>();
+        effects.playOnAwake = false;
+        leftStep = CreateEffect(Effect.LeftStep, .21);
+        rightStep = CreateEffect(Effect.RightStep, .23);
+        channelChange = CreateEffect(Effect.ChannelChange, .12);
+        unfold = CreateEffect(Effect.Map, .29);
+        tabletOn = CreateEffect(Effect.Tablet, .22);
+        tabletOff = CreateEffect(Effect.TabletOff, .18);
     }
 
     private enum Effect { LeftStep, RightStep, Map, Tablet, TabletOff, ChannelChange, FlashOn, FlashOff, Dawn, Defeat, MetalCreak, DistantImpact, CableMoan, RailTap, WheelCreak }
@@ -621,6 +661,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     private void Update()
     {
+        if (records) return;
         if (scare != null)
         {
             if (scare.Active) scare.Animate();
@@ -802,6 +843,27 @@ public sealed class ParkNightShift : MonoBehaviour
     public static void ResumeWalk(int day)
     {
         Time.timeScale = 1;
+        if (day == 2 && ParkProgress.PendingBus)
+        {
+            loadBus = true;
+            SceneManager.LoadSceneAsync(ParkProgress.GameScene);
+            return;
+        }
+        if (day == 3 && ParkProgress.PendingRecords)
+        {
+            SceneManager.LoadSceneAsync(ParkProgress.RecordsScene);
+            return;
+        }
+        if (day == 4 && ParkProgress.PendingEdit)
+        {
+            SceneManager.LoadSceneAsync(ParkProgress.EditScene);
+            return;
+        }
+        if (day == 5 && ParkProgress.PendingHome)
+        {
+            SceneManager.LoadSceneAsync(ParkProgress.HomeScene);
+            return;
+        }
         Terry.MiniGames.MiniGameModule.LoadAfterDay(day, () =>
         {
             ParkProgress.CompleteWalk(day);
@@ -861,7 +923,7 @@ public sealed class ParkNightShift : MonoBehaviour
     {
         if (IsPostNight)
         {
-            if (!player.enabled) postNight.DrawOverlay();
+            if (!player.enabled) DrawPostNightOverlay();
             return;
         }
         if (lost && !missedInstallations && !selectingNight)
@@ -939,7 +1001,11 @@ public sealed class ParkNightShift : MonoBehaviour
                         LoadNight(Number);
                 }
                 else if (GUI.Button(new Rect(width / 2 - 110, height / 2 + 88, 220, 48),
-                    Number == 1 ? "К камере у хоздвора" : ParkProgress.PendingWalk == Number ? "Продолжить" : Number < LastNight ? $"Начать ночь {Number + 1}" : "Выбор ночи"))
+                    Number == 1 ? "К камере у хоздвора" : Number == 2 && ParkProgress.PendingBus ? "К остановке" :
+                    Number == 3 && ParkProgress.PendingRecords ? "Собрать записи" :
+                    Number == 4 && ParkProgress.PendingEdit ? "Монтаж и публикация" :
+                    Number == 5 && ParkProgress.PendingHome ? "Домой" :
+                    ParkProgress.PendingWalk == Number ? "Продолжить" : Number < LastNight ? $"Начать ночь {Number + 1}" : "Выбор ночи"))
                 {
                     if (Number == 1) BeginPostNight();
                     else if (ParkProgress.PendingWalk == Number) StartPendingWalk();

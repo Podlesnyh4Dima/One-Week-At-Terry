@@ -400,6 +400,10 @@ public sealed class ParkMainMenu : MonoBehaviour
             if (Row(row, labels[i], enabled, selected == i && enabled)) ActivateItem(i);
         }
         string progress = !ContinueAvailable ? "Продолжение откроется после первой ночи" :
+            ParkProgress.PendingBus ? "Сохранено: первый автобус" :
+            ParkProgress.PendingRecords ? "Сохранено: сбор записей" :
+            ParkProgress.PendingEdit ? "Сохранено: монтаж и публикация" :
+            ParkProgress.PendingHome ? "Сохранено: дома после пятой ночи" :
             ParkProgress.PendingWalk != 0 ? $"Сохранено: прогулка после дня {ParkProgress.PendingWalk}" :
             ParkProgress.CompletedNight >= 7 ? "Доступно: Custom Night" :
             ParkPostNight.HasUnfinishedSegment ? "Сохранено: после первой ночи" : $"Сохранено: ночь {ParkProgress.ContinueNight}";
