@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -6,7 +6,7 @@ namespace Terry.MiniGames
 {
     public static class MiniGameModule
     {
-        public static bool HasGame(int day) => day >= 1 && day <= 3;
+        public static bool HasGame(int day) => day >= 1 && day <= 4;
 
         // Campaign play uses the saved scene, including its prefab overrides.
         public static void LoadAfterDay(int day, Action onCompleted)

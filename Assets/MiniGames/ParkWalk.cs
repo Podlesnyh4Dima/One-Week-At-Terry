@@ -54,10 +54,15 @@ namespace Terry.MiniGames
         float gait, facing = 1, watchSeconds, ending;
         int activeShow = -1;
         bool finished;
+        bool showingIntro = true;
+        int introStartFrame;
         int visitedShows;
+
+        BirdIncident incident;
 
         void Start()
         {
+            incident = GetComponent<BirdIncident>();
             cameraRestY = stageCamera.transform.localPosition.y;
             spawn = child.localPosition;
             childScale = child.localScale;
@@ -68,12 +73,29 @@ namespace Terry.MiniGames
             listener.enabled = !Array.Exists(FindObjectsByType<AudioListener>(FindObjectsSortMode.None),
                 other => other != listener && other.isActiveAndEnabled);
             normalVolume = backgroundMusic.volume;
-            backgroundMusic.Play();
+            introStartFrame = Time.frameCount;
         }
 
         void Update()
         {
+            if (showingIntro)
+            {
+                if (Time.frameCount > introStartFrame && Input.anyKeyDown)
+                    StartWalk();
+                return;
+            }
             float dt = Time.unscaledDeltaTime;
+            if (incident && incident.Playing)
+            {
+                if (incident.Advance(dt))
+                {
+                    gameObject.SetActive(false);
+                    Destroy(gameObject);
+                    if (OnCompleted != null) OnCompleted();
+                    else ParkNightShift.StartFromMenu(5);
+                }
+                return;
+            }
             if (finished) ending += dt;
             float targetGain = showAudio.isPlaying ? 0.23f : 1f;
             musicGain = Mathf.MoveTowards(musicGain, targetGain, dt * (targetGain < musicGain ? 8f : 1.3f));
@@ -101,7 +123,8 @@ namespace Terry.MiniGames
                     watchSeconds = ending = gait = 0;
                     musicGain = 1;
                     backgroundMusic.volume = normalVolume;
-                    backgroundMusic.Play();
+                    showingIntro = true;
+                    introStartFrame = Time.frameCount;
                     activeShow = -1;
                     facing = 1;
                     finished = false;
@@ -112,6 +135,7 @@ namespace Terry.MiniGames
             if (changingLayer)
             {
                 AdvanceCurtain(dt);
+                UpdateCrying(dt);
                 return;
             }
             if (AtGate && layer < 2 && Input.GetKeyDown(KeyCode.W))
@@ -127,6 +151,23 @@ namespace Terry.MiniGames
             int direction = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0)
                           - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
             Walk(direction, dt);
+        }
+
+        void StartWalk()
+        {
+            showingIntro = false;
+            backgroundMusic.Play();
+            if (incident) incident.StartCrying(showAudio);
+        }
+
+        void UpdateCrying(float dt)
+        {
+            if (!incident) return;
+            float aviaryX = innerPark.aviary.bounds.center.x;
+            float distance = layer == 1 ? Mathf.Abs(child.position.x - aviaryX) :
+                Mathf.Abs(child.position.x - Gate.bounds.center.x) + 10f +
+                Mathf.Abs(innerPark.arch.bounds.center.x - aviaryX);
+            incident.UpdateCrying(distance, dt);
         }
 
         void BeginLayerChange(int destination)
@@ -173,6 +214,10 @@ namespace Terry.MiniGames
             child.position = pos;
             child.localScale = Vector3.Scale(childScale, new Vector3(facing, 1, 1));
             child.localRotation = childRotation * Quaternion.Euler(0, 0, Mathf.Sin(gait) * 2.8f);
+            if (incident && layer == 1 && backgroundMusic.isPlaying &&
+                x < (innerPark.foodCourt.bounds.center.x + innerPark.aviary.bounds.center.x) * .5f)
+                backgroundMusic.Stop();
+            UpdateCrying(dt);
             UpdateShow(dt);
         }
 
@@ -216,6 +261,11 @@ namespace Terry.MiniGames
             if (watchSeconds < WatchTime) return;
             watched[show] = true;
             visitedShows++;
+            if (incident && show == 2)
+            {
+                incident.Begin(stageCamera, showAudio);
+                return;
+            }
             AudioClip cue = show switch
             {
                 2 => innerPark.birdDuet,
@@ -255,6 +305,21 @@ namespace Terry.MiniGames
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return;
+            if (showingIntro)
+            {
+                GUI.depth = -100;
+                var screen = new Rect(0, 0, Screen.width, Screen.height);
+                Fill(screen, Color.black);
+                label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
+                int size = Mathf.Max(1, Mathf.RoundToInt(44 * Mathf.Min(Screen.width / ViewWidth, Screen.height / ViewHeight)));
+                Caption(screen, incident ? "Сегодня птицы громче обычного" : "Посети их всех!", size, Color.white);
+                return;
+            }
+            if (incident && incident.Playing)
+            {
+                incident.Draw();
+                return;
+            }
             if (!finished)
             {
                 if (changingLayer)
