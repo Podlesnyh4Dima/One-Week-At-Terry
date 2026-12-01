@@ -23,6 +23,7 @@ namespace Terry.MiniGames
         [SerializeField] Renderer tent, entrance, grotto;
         [SerializeField] Transform ball;
         [SerializeField] Transform[] notes;
+        [SerializeField] int day = 1;
         [SerializeField] string nextNightTitle = "Вторая ночь";
         [Header("Прогулка")]
         [SerializeField, Min(0.1f)] float walkSpeed = 3.4f;
@@ -78,8 +79,23 @@ namespace Terry.MiniGames
             introStartFrame = Time.frameCount;
         }
 
+        void GoToNextNight()
+        {
+            var callback = OnCompleted;
+            OnCompleted = null;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            if (callback != null) callback();
+            else ParkNightShift.StartFromMenu(day + 1);
+        }
+
         void Update()
         {
+            if (ParkSkipInput.Pressed)
+            {
+                GoToNextNight();
+                return;
+            }
             if (showingIntro)
             {
                 if (Time.frameCount > introStartFrame && Input.anyKeyDown)
@@ -90,23 +106,13 @@ namespace Terry.MiniGames
             if (abandoned && abandoned.Ending != null)
             {
                 if (abandoned.Ending.Advance(dt, Input.anyKeyDown))
-                {
-                    gameObject.SetActive(false);
-                    Destroy(gameObject);
-                    if (OnCompleted != null) OnCompleted();
-                    else ParkNightShift.StartFromMenu(6);
-                }
+                    GoToNextNight();
                 return;
             }
             if (incident && incident.Playing)
             {
                 if (incident.Advance(dt))
-                {
-                    gameObject.SetActive(false);
-                    Destroy(gameObject);
-                    if (OnCompleted != null) OnCompleted();
-                    else ParkNightShift.StartFromMenu(5);
-                }
+                    GoToNextNight();
                 return;
             }
             if (finished) ending += dt;
@@ -118,13 +124,7 @@ namespace Terry.MiniGames
                 if (ending < fadeStartsAt + FadeDuration) return;
                 if (backgroundMusic.isPlaying) backgroundMusic.Stop();
                 if (OnCompleted != null)
-                {
-                    var callback = OnCompleted;
-                    OnCompleted = null;
-                    gameObject.SetActive(false);
-                    Destroy(gameObject);
-                    callback();
-                }
+                    GoToNextNight();
                 else if (Input.GetKeyDown(KeyCode.Return))
                 {
                     Array.Clear(watched, 0, watched.Length);

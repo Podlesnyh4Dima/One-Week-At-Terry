@@ -52,6 +52,12 @@ public sealed class ParkHomePostNight : MonoBehaviour
         float delta = Time.unscaledDeltaTime;
         fade = Mathf.MoveTowards(fade, leaving ? 1 : 0, delta * 1.8f);
         if (leaving) return;
+        if (ParkSkipInput.DevelopmentPressed)
+        {
+            StopAllCoroutines();
+            FinishSegment();
+            return;
+        }
         if (Input.GetKeyDown(KeyCode.Tab)) pointerMode = !pointerMode;
         if (Input.GetKeyDown(KeyCode.Escape))
         {
@@ -210,10 +216,16 @@ public sealed class ParkHomePostNight : MonoBehaviour
         leaving = true;
         UpdateCursor();
         yield return new WaitForSecondsRealtime(.72f);
+        FinishSegment();
+    }
+
+    private void FinishSegment()
+    {
+        leaving = true;
         if (campaign)
         {
-            ParkProgress.CompleteWalk(5);
-            ParkNightShift.StartFromMenu(6);
+            ParkProgress.CompleteApartmentPostNight(5);
+            ParkNightShift.ResumeWalk(5);
         }
         else ParkNightShift.ReturnToMenu();
     }

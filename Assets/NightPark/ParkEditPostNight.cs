@@ -96,6 +96,11 @@ public sealed class ParkEditPostNight : MonoBehaviour
     private void Update()
     {
         if (leaving) return;
+        if (ParkSkipInput.DevelopmentPressed)
+        {
+            FinishSegment();
+            return;
+        }
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (atDesk)
@@ -304,12 +309,12 @@ public sealed class ParkEditPostNight : MonoBehaviour
 
     private void FinishSegment()
     {
-        if (leaving || !draft.published || draft.views == 0) return;
+        if (leaving) return;
         leaving = true;
         if (campaign)
         {
-            ParkProgress.CompleteWalk(4);
-            ParkNightShift.StartFromMenu(5);
+            ParkProgress.CompleteApartmentPostNight(4);
+            ParkNightShift.ResumeWalk(4);
         }
         else ParkNightShift.ReturnToMenu();
     }
@@ -431,7 +436,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
             if (playing) RestoreThumbnail();
             else Play(true);
         }
-        if (draft.views > 0 && GUI.Button(new Rect(734, 484, 332, 45), "Закрыть страницу и закончить", action))
+        if (draft.published && draft.views > 0 && GUI.Button(new Rect(734, 484, 332, 45), "Закрыть страницу и закончить", action))
             FinishSegment();
     }
 

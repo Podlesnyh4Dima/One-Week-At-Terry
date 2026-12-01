@@ -13,13 +13,14 @@ public static class ParkProgress
     private const string WalkKey = "Terry.Progress.PendingWalk.v1";
     private const string BusKey = "Terry.Progress.PendingBus.v1";
     private const string RecordsKey = "Terry.Progress.PendingRecords.v1";
+    private const string FinishedPostNightKey = "Terry.Progress.FinishedPostNight.v1";
     private const string UploadKey = "Terry.Progress.ParkUpload.v1";
     private const string EveningKey = "Terry.Progress.ApartmentEvening.v1";
     public static int PendingWalk => PlayerPrefs.GetInt(WalkKey, 0);
     public static bool PendingBus => PendingWalk == 2 && PlayerPrefs.GetInt(BusKey, 0) == 1;
     public static bool PendingRecords => PendingWalk == 3 && PlayerPrefs.HasKey(RecordsKey);
-    public static bool PendingEdit => PendingWalk == 4;
-    public static bool PendingHome => PendingWalk == 5;
+    public static bool PendingEdit => PendingWalk == 4 && PlayerPrefs.GetInt(FinishedPostNightKey) != 4;
+    public static bool PendingHome => PendingWalk == 5 && PlayerPrefs.GetInt(FinishedPostNightKey) != 5;
     public static int RecordsCollected => PlayerPrefs.GetInt(RecordsKey, 0);
 
     // Recognise saves created before the main menu was introduced.
@@ -39,7 +40,8 @@ public static class ParkProgress
     public static void RecordVictory(int number)
     {
         PlayerPrefs.SetInt(CompletedKey, Mathf.Max(CompletedNight, number));
-        if (number == 4 || number == 5 || (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number))) PlayerPrefs.SetInt(WalkKey, number);
+        PlayerPrefs.DeleteKey(FinishedPostNightKey);
+        if (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number)) PlayerPrefs.SetInt(WalkKey, number);
         if (number == 2) PlayerPrefs.SetInt(BusKey, 1);
         if (number == 3) PlayerPrefs.SetInt(RecordsKey, 0);
         if (number == 4) PlayerPrefs.DeleteKey(UploadKey);
@@ -55,9 +57,16 @@ public static class ParkProgress
         PlayerPrefs.Save();
     }
 
+    public static void CompleteApartmentPostNight(int day)
+    {
+        PlayerPrefs.SetInt(FinishedPostNightKey, day);
+        PlayerPrefs.Save();
+    }
+
     public static void CompleteWalk(int day)
     {
         PlayerPrefs.DeleteKey(WalkKey);
+        PlayerPrefs.DeleteKey(FinishedPostNightKey);
         PlayerPrefs.SetInt(ContinueKey, day + 1);
         PlayerPrefs.Save();
     }
@@ -108,6 +117,7 @@ public static class ParkProgress
     public static void NewGame()
     {
         PlayerPrefs.DeleteKey(WalkKey);
+        PlayerPrefs.DeleteKey(FinishedPostNightKey);
         PlayerPrefs.DeleteKey(BusKey);
         PlayerPrefs.DeleteKey(RecordsKey);
         PlayerPrefs.DeleteKey(UploadKey);

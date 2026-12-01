@@ -149,6 +149,12 @@ public sealed class ParkRecordsPostNight : MonoBehaviour
     private void Update()
     {
         if (leaving || !player) return;
+        if (ParkSkipInput.DevelopmentPressed)
+        {
+            StopAllCoroutines();
+            FinishSegment();
+            return;
+        }
         if (Input.GetKeyDown(KeyCode.Escape) && !player.TabletOpen && !player.MapOpen)
         {
             leaving = true;
@@ -167,6 +173,11 @@ public sealed class ParkRecordsPostNight : MonoBehaviour
             StartCoroutine(ExchangeCard(stations[collected]));
             return;
         }
+        FinishSegment();
+    }
+
+    private void FinishSegment()
+    {
         leaving = true;
         if (campaign)
         {

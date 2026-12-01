@@ -461,6 +461,7 @@ MonoBehaviour:
   - {fileID: 1519038623083831653}
   - {fileID: 5080582202022824981}
   - {fileID: 8194266506902312587}
+  day: 1
   nextNightTitle: "\u0412\u0442\u043E\u0440\u0430\u044F \u043D\u043E\u0447\u044C"
   walkSpeed: 3.4
   watchRadius: 3.4

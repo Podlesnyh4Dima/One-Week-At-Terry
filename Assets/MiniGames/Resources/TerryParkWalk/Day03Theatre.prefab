@@ -3674,6 +3674,7 @@ MonoBehaviour:
   grotto: {fileID: 1546491357015542479}
   ball: {fileID: 408860062011921066}
   notes: []
+  day: 3
   nextNightTitle: "\u0427\u0435\u0442\u0432\u0451\u0440\u0442\u0430\u044F \u043D\u043E\u0447\u044C"
   walkSpeed: 3.4
   watchRadius: 3.4

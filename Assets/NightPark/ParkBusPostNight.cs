@@ -269,6 +269,12 @@ public sealed class ParkBusPostNight : MonoBehaviour
 
     private void Update()
     {
+        if (ParkSkipInput.DevelopmentPressed)
+        {
+            StopAllCoroutines();
+            FinishSegment();
+            return;
+        }
         float delta = Time.unscaledDeltaTime;
         fade = Mathf.MoveTowards(fade, beat == Beat.Leaving ? 1 : 0, delta * 1.3f);
         if (Input.GetKeyDown(KeyCode.Tab) && !tablet) pointerMode = !pointerMode;
@@ -401,6 +407,12 @@ public sealed class ParkBusPostNight : MonoBehaviour
         yield return new WaitForSecondsRealtime(greeting ? Mathf.Max(1.65f, greeting.length) : 1.65f);
         beat = Beat.Leaving;
         yield return new WaitForSecondsRealtime(.9f);
+        FinishSegment();
+    }
+
+    private void FinishSegment()
+    {
+        enabled = false;
         ParkProgress.CompleteBus();
         ParkNightShift.ResumeWalk(2);
     }

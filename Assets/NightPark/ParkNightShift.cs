@@ -674,9 +674,7 @@ public sealed class ParkNightShift : MonoBehaviour
         }
         if (lost) deathScreen?.Tick();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if ((IsPostNight || (!briefing && !completed)) && Input.GetKey(KeyCode.C) && Input.GetKey(KeyCode.D) &&
-            (Input.GetKeyDown(KeyCode.KeypadPlus) || Input.GetKeyDown(KeyCode.Plus) ||
-             Input.GetKeyDown(KeyCode.Equals))) // Main keyboard +/= key, with or without Shift.
+        if ((IsPostNight || (!briefing && !completed)) && ParkSkipInput.Pressed)
         {
             if (IsPostNight) postNight.Skip();
             else FinishNight(false, debugSkip: true);
