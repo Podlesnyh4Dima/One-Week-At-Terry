@@ -167,6 +167,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2558029122784335319, guid: c73bc5af1240f3d4e9440cc9f77b0531, type: 3}
+      propertyPath: m_LocalScale.x
+      value: -0.8768046
+      objectReference: {fileID: 0}
+    - target: {fileID: 2558029122784335319, guid: c73bc5af1240f3d4e9440cc9f77b0531, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.27
+      objectReference: {fileID: 0}
     - target: {fileID: 2839919490873744537, guid: c73bc5af1240f3d4e9440cc9f77b0531, type: 3}
       propertyPath: m_Name
       value: Day04Theatre

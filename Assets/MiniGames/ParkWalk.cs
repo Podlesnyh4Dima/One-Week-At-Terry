@@ -59,10 +59,12 @@ namespace Terry.MiniGames
         int visitedShows;
 
         BirdIncident incident;
+        AbandonedPark abandoned;
 
         void Start()
         {
             incident = GetComponent<BirdIncident>();
+            abandoned = GetComponent<AbandonedPark>();
             cameraRestY = stageCamera.transform.localPosition.y;
             spawn = child.localPosition;
             childScale = child.localScale;
@@ -85,6 +87,17 @@ namespace Terry.MiniGames
                 return;
             }
             float dt = Time.unscaledDeltaTime;
+            if (abandoned && abandoned.Ending != null)
+            {
+                if (abandoned.Ending.Advance(dt, Input.anyKeyDown))
+                {
+                    gameObject.SetActive(false);
+                    Destroy(gameObject);
+                    if (OnCompleted != null) OnCompleted();
+                    else ParkNightShift.StartFromMenu(6);
+                }
+                return;
+            }
             if (incident && incident.Playing)
             {
                 if (incident.Advance(dt))
@@ -132,6 +145,7 @@ namespace Terry.MiniGames
                 return;
             }
 
+            if (abandoned && abandoned.Delivering) return;
             if (changingLayer)
             {
                 AdvanceCurtain(dt);
@@ -158,6 +172,7 @@ namespace Terry.MiniGames
             showingIntro = false;
             backgroundMusic.Play();
             if (incident) incident.StartCrying(showAudio);
+            if (abandoned) abandoned.StartWalk(stageCamera);
         }
 
         void UpdateCrying(float dt)
@@ -218,7 +233,11 @@ namespace Terry.MiniGames
                 x < (innerPark.foodCourt.bounds.center.x + innerPark.aviary.bounds.center.x) * .5f)
                 backgroundMusic.Stop();
             UpdateCrying(dt);
-            UpdateShow(dt);
+            if (abandoned)
+            {
+                abandoned.Explore(layer, x, Input.GetKeyDown(KeyCode.E));
+            }
+            else UpdateShow(dt);
         }
 
         void LateUpdate()
@@ -231,6 +250,11 @@ namespace Terry.MiniGames
             cam.x = left < right ? Mathf.Clamp(child.position.x, left, right) : (left + right) / 2;
             cam.y = transform.TransformPoint(new Vector3(0, cameraRestY + LayerHeight, 0)).y;
             stageCamera.transform.position = cam;
+            if (abandoned)
+            {
+                abandoned.UpdateLamp(facing);
+                return;
+            }
 
             float t = Time.unscaledTime;
             float phase = Mathf.Repeat(t * 0.78f, 1);
@@ -312,7 +336,9 @@ namespace Terry.MiniGames
                 Fill(screen, Color.black);
                 label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
                 int size = Mathf.Max(1, Mathf.RoundToInt(44 * Mathf.Min(Screen.width / ViewWidth, Screen.height / ViewHeight)));
-                Caption(screen, incident ? "Сегодня птицы громче обычного" : "Посети их всех!", size, Color.white);
+                string title = abandoned ? "Я должен докопаться до истины" :
+                    incident ? "Сегодня птицы громче обычного" : "Посети их всех!";
+                Caption(screen, title, size, Color.white);
                 return;
             }
             if (incident && incident.Playing)
@@ -320,6 +346,12 @@ namespace Terry.MiniGames
                 incident.Draw();
                 return;
             }
+            if (abandoned && abandoned.Ending != null)
+            {
+                abandoned.Ending.Draw();
+                return;
+            }
+            if (abandoned && !changingLayer) abandoned.DrawHints();
             if (!finished)
             {
                 if (changingLayer)
