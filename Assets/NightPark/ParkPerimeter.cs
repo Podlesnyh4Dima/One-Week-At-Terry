@@ -12,6 +12,7 @@ public sealed class ParkPerimeter : MonoBehaviour
 
     private void Awake()
     {
+        bulbTint = new MaterialPropertyBlock();
         cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
         sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
 
@@ -60,7 +61,7 @@ public sealed class ParkPerimeter : MonoBehaviour
 
     private static readonly int Emission = Shader.PropertyToID("_EmissiveColor");
     private readonly List<(MeshRenderer bulbs, Color glow, float phase)> bulbGroups = new();
-    private readonly MaterialPropertyBlock bulbTint = new();
+    private MaterialPropertyBlock bulbTint;
 
     private void Update()
     {

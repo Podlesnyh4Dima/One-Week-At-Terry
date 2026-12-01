@@ -76,6 +76,8 @@ public sealed class ParkRunController : MonoBehaviour
     public int CameraCount => posts.Length;
     public int YardPost => Array.FindIndex(posts, p => p.Name == "Мусорка");
     public Transform PostSeat(int index) => posts[index].seat;
+    public string PostName(int index) => posts[index].Name;
+    public Camera PostCamera(int index) => posts[index].surveillance;
     public int SelectedChannel => liveCamera ? channel : -1;
     private Camera liveCamera;
     private RenderTexture video;
@@ -165,6 +167,7 @@ public sealed class ParkRunController : MonoBehaviour
     public bool CanRepairHere => !IsRunning && !UsingCover && !liveCamera && !mapOpen;
 
     public int CircusPost => Array.FindIndex(posts, p => p.Name == "Цирковой шатёр");
+    public int WheelPost => Array.FindIndex(posts, p => p.Name == "Колесо обозрения");
 
     public FirstNightRules CreateNight(int number, ParkAnimatronicSettings.Profile custom = null)
     {
@@ -727,7 +730,9 @@ public sealed class ParkRunController : MonoBehaviour
         GUI.Label(new Rect(220, 6, split - 238, 36), $"КАМ {channel + 1:00}  ·  {posts[channel].Name}", titleStyle);
         GUI.Label(new Rect(split + 16, 17, width - split - 32, 35), "Камеры парка", titleStyle);
         if (night)
-            GUI.Label(new Rect(split + 16, 55, width - split - 32, 28), night.IsPostNight ? "После первой ночи · 06:00" : night.IsCustom ? $"Custom Night · {night.Hour:00} ч" : $"Ночь {night.Number} · {night.Hour:00} ч", hintStyle);
+            GUI.Label(new Rect(split + 16, 55, width - split - 32, 28),
+                night.IsPostNight ? (night.Number == 3 ? "После третьей ночи · 06:00" : "После первой ночи · 06:00") :
+                night.IsCustom ? $"Custom Night · {night.Hour:00} ч" : $"Ночь {night.Number} · {night.Hour:00} ч", hintStyle);
 
         Rect chart = new Rect(split + 16, 92, width - split - 32, height - 184);
         DrawCameraChart(chart);
