@@ -89337,6 +89337,7 @@ MonoBehaviour:
     corners: []
   runSeconds: 6
   lookAngle: 52
+  upperWheelCabin: {fileID: 1943834456}
 --- !u!1 &3100000000
 GameObject:
   m_ObjectHideFlags: 0

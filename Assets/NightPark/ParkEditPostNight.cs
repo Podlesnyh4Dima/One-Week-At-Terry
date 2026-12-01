@@ -36,6 +36,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
     private Coroutine thumbnailCapture;
     private Transform archiveTerry;
     private Vector3 archiveStart;
+    private ParkCameraAnomalies archiveAnomalies;
     private bool campaign, atDesk, leaving, pointerMode, playing, montage, archiveReady;
     private int source, sequenceIndex;
     private float clipTime, uploadRemaining;
@@ -66,6 +67,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
 
     public void BindArchive(ParkRunController park)
     {
+        archiveAnomalies = park.CameraAnomalies;
         int[] posts = { park.CircusPost, park.WheelPost, park.YardPost };
         var archiveVolume = new GameObject("Экспозиция архива");
         archiveVolume.transform.SetParent(transform, false);
@@ -168,6 +170,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
     private void StandUp()
     {
         StopPlayback();
+        archiveAnomalies?.Clear();
         if (archiveReady) cameras[source].enabled = false;
         atDesk = false;
         movement.RestoreView();
@@ -199,13 +202,15 @@ public sealed class ParkEditPostNight : MonoBehaviour
 
     private void UpdateArchiveShot()
     {
-        FrameArchiveShot(cameras[source], focalLengths[source], archiveTerry, archiveStart, source, clipTime);
+        FrameArchiveShot(cameras[source], focalLengths[source], archiveTerry, archiveStart, source, clipTime, archiveAnomalies);
     }
 
-    internal static void FrameArchiveShot(Camera camera, float fieldOfView, Transform terry, Vector3 start, int source, float time)
+    internal static void FrameArchiveShot(Camera camera, float fieldOfView, Transform terry, Vector3 start,
+        int source, float time, ParkCameraAnomalies anomalies)
     {
         float progress = time / Durations[source];
         camera.fieldOfView = fieldOfView - .65f * progress;
+        anomalies?.Show(camera, time - ParkCameraAnomalies.ArchiveOffset);
         if (!terry) return;
         terry.gameObject.SetActive(source == 1);
         terry.position = start + terry.right * Mathf.Lerp(-2.2f, 1.9f, progress);
@@ -488,6 +493,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
 
     private void OnDisable()
     {
+        archiveAnomalies?.Clear();
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }

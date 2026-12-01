@@ -27,6 +27,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     private Camera archiveCamera;
     private Transform archiveTerry;
     private Vector3 archiveStart;
+    private ParkCameraAnomalies archiveAnomalies;
     private int archiveSource;
     private float archiveFieldOfView, videoDuration;
     private RenderTexture footage;
@@ -65,6 +66,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
         if (leaving || beat >= Beat.Door) return;
         archiveSource = upload.sequence is { Count: > 0 } ? Mathf.Clamp(upload.sequence[0], 0, 2) : 0;
         int[] posts = { park.CircusPost, park.WheelPost, park.YardPost };
+        archiveAnomalies = park.CameraAnomalies;
         archiveCamera = park.PostCamera(posts[archiveSource]);
         archiveCamera.enabled = false;
         archiveFieldOfView = archiveCamera.fieldOfView;
@@ -108,7 +110,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
         {
             if (watching && archiveCamera)
                 ParkEditPostNight.FrameArchiveShot(archiveCamera, archiveFieldOfView, archiveTerry, archiveStart,
-                    archiveSource, Time.unscaledTime - videoStarted);
+                    archiveSource, Time.unscaledTime - videoStarted, archiveAnomalies);
             return;
         }
         if (Input.GetKeyDown(KeyCode.Escape))
@@ -364,6 +366,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     private void CloseVideo()
     {
         watching = false;
+        archiveAnomalies?.Clear();
         if (archiveCamera) archiveCamera.enabled = false;
         if (archiveTerry) archiveTerry.gameObject.SetActive(false);
     }
@@ -386,6 +389,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
 
     private void OnDestroy()
     {
+        archiveAnomalies?.Clear();
         if (archiveCamera)
         {
             archiveCamera.enabled = false;
