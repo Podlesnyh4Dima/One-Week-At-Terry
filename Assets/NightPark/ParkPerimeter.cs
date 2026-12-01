@@ -61,7 +61,19 @@ public sealed class ParkPerimeter : MonoBehaviour
 
     private static readonly int Emission = Shader.PropertyToID("_EmissiveColor");
     private readonly List<(MeshRenderer bulbs, Color glow, float phase)> bulbGroups = new();
+    private readonly List<Light> garlandLights = new();
     private MaterialPropertyBlock bulbTint;
+    private float garlandPower = 1f;
+
+    public void SetGarlandPower(float power)
+    {
+        garlandPower = Mathf.Clamp01(power);
+        foreach (Light lamp in garlandLights)
+        {
+            lamp.intensity = 115f * garlandPower;
+            lamp.enabled = garlandPower > 0;
+        }
+    }
 
     private void Update()
     {
@@ -70,7 +82,7 @@ public sealed class ParkPerimeter : MonoBehaviour
         {
             float noise = Mathf.PerlinNoise(group.phase, time + group.phase);
             float brightness = Mathf.Lerp(.58f, 1f, Mathf.SmoothStep(0f, 1f, noise));
-            bulbTint.SetColor(Emission, group.glow * brightness);
+            bulbTint.SetColor(Emission, group.glow * (brightness * garlandPower));
             group.bulbs.SetPropertyBlock(bulbTint);
         }
     }
@@ -112,6 +124,7 @@ public sealed class ParkPerimeter : MonoBehaviour
         lamp.intensity = 115f;
         lamp.range = 8f;
         lamp.shadows = LightShadows.None;
+        garlandLights.Add(lamp);
     }
 
     private void Add(Mesh mesh, Vector3 position, Quaternion rotation, Vector3 scale)

@@ -23,6 +23,7 @@ public sealed class ParkHomePostNight : MonoBehaviour
     [SerializeField] private AudioClip firstKnock, secondKnock;
 
     private ApartmentMovement movement;
+    private ApartmentToilet toilet;
     private ApartmentEveningState state;
     private Coroutine knockSequence;
     private bool campaign, busy, leaving, pointerMode;
@@ -33,6 +34,7 @@ public sealed class ParkHomePostNight : MonoBehaviour
     private void Start()
     {
         movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
+        toilet = FindFirstObjectByType<ApartmentToilet>();
         campaign = ParkProgress.PendingHome;
         state = campaign ? ParkProgress.LoadApartmentEvening() : new ApartmentEveningState();
         leftOpen = leftCurtain.localPosition;
@@ -72,7 +74,7 @@ public sealed class ParkHomePostNight : MonoBehaviour
         }
         UpdateCursor();
         movement.ReadInput(delta);
-        if (Input.GetKeyDown(KeyCode.E)) Interact(NearbyAction());
+        if (Input.GetKeyDown(KeyCode.E) && (!toilet || !toilet.TryInteract(transform))) Interact(NearbyAction());
 
         if (!busy && state.ReadyForKnock && state.knocksPlayed < KnockCount && knockSequence == null)
             knockSequence = StartCoroutine(KnockAtWindow());
@@ -289,8 +291,12 @@ public sealed class ParkHomePostNight : MonoBehaviour
                 Action.CheckWindow => "Подойти к окну [E]",
                 _ => null
             };
-            if (label != null && GUI.Button(new Rect(width / 2 - 166, height - 70, 332, 42), label, button))
-                Interact(nearby);
+            if (label != null)
+            {
+                if (GUI.Button(new Rect(width / 2 - 166, height - 70, 332, 42), label, button)) Interact(nearby);
+            }
+            else if (toilet) toilet.DrawPrompt(transform, width, height);
+            if (toilet) toilet.DrawFeedback(width, height);
         }
         if (fade > 0) Fill(new Rect(0, 0, width, height), new Color(0, 0, 0, fade));
         GUI.matrix = matrix;

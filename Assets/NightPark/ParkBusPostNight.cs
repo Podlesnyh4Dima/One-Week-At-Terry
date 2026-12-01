@@ -12,6 +12,7 @@ public sealed class ParkBusPostNight : MonoBehaviour
     private const float RoadHeight = .15f;
     private const float CurbZ = -62f;
     private const float BusApproachDistance = 34f;
+    private const float WayfindingHintDelay = 14f;
 
     private static readonly Color Ink = new Color32(16, 25, 30, 240);
     private static readonly Color Paper = new Color32(234, 237, 224, 255);
@@ -20,6 +21,7 @@ public sealed class ParkBusPostNight : MonoBehaviour
     private static readonly Color Rubber = new Color32(35, 38, 40, 255);
     private static readonly Color Glass = new Color32(62, 87, 100, 255);
     private static readonly Color Stripe = new Color32(123, 58, 45, 255);
+    private static readonly Color SignBlue = new Color32(36, 90, 127, 255);
     // The full arrival lane fits between the railway and the south fence.
     private static readonly Vector3 Seated = new(-13.6f, SidewalkHeight + 1.22f, -56.75f);
     private static readonly Vector3 BusStop = new(Seated.x - 2.7f, RoadHeight - .06f, -63.86f);
@@ -36,7 +38,7 @@ public sealed class ParkBusPostNight : MonoBehaviour
     private AudioSource engine, driver;
     private AudioClip engineLoop, greeting;
     private Vector3 thermosRest;
-    private float elapsed, fade = 1, drinkRemaining, yaw = 252, pitch, fallSpeed;
+    private float elapsed, approachTime, fade = 1, drinkRemaining, yaw = 252, pitch, fallSpeed;
     private bool tablet, drank, waitingForBus, seated, changingSeat, pointerMode;
     private GUIStyle title, caption, button;
     private Vector3 StandingEye => walker.transform.position + Vector3.up * EyeHeight;
@@ -125,8 +127,58 @@ public sealed class ParkBusPostNight : MonoBehaviour
         sign.SetParent(street, false);
         sign.localPosition = new Vector3(Seated.x - 3.4f, SidewalkHeight, railApproach + .55f);
         Part(sign, "Столб остановки", PrimitiveType.Cube, new Vector3(0, 1.15f, 0), new Vector3(.065f, 2.3f, .065f), Steel);
-        Part(sign, "Знак остановки", PrimitiveType.Cube, new Vector3(0, 2.28f, 0), new Vector3(.46f, .52f, .09f), new Color32(39, 101, 151, 255));
-        Part(sign, "Белое поле знака", PrimitiveType.Cube, new Vector3(0, 2.28f, -.054f), new Vector3(.34f, .38f, .018f), Cream, solid: false);
+        Part(sign, "Знак остановки", PrimitiveType.Cube, new Vector3(0, 2.28f, 0), new Vector3(.50f, .52f, .09f), SignBlue);
+        BusSymbol(sign, new Vector3(0, 2.29f, .053f), .95f, 1f);
+        BusSymbol(sign, new Vector3(0, 2.29f, -.053f), .95f, -1f);
+
+        Vector3 gate = new(0, 0, -44.62f);
+        Vector3 firstSign = new(-2.20f, SidewalkHeight, -46.20f);
+        Vector3 turnSign = new(-11.45f, SidewalkHeight, -49.35f);
+        DirectionSign(firstSign, gate, turnSign);
+        DirectionSign(turnSign, firstSign, Seated);
+    }
+
+    private void DirectionSign(Vector3 position, Vector3 approach, Vector3 destination)
+    {
+        var sign = new GameObject("Указатель к остановке").transform;
+        sign.SetParent(street, false);
+        sign.localPosition = position;
+        sign.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(position - approach, Vector3.up));
+        Part(sign, "Стойка указателя", PrimitiveType.Cube, new Vector3(0, .92f, 0), new Vector3(.058f, 1.84f, .058f), Steel);
+        Part(sign, "Синий щит", PrimitiveType.Cube, new Vector3(0, 1.77f, 0), new Vector3(.75f, .37f, .075f), SignBlue);
+        Vector3 travel = Vector3.ProjectOnPlane(destination - position, Vector3.up).normalized;
+        Vector3 onward = Vector3.ProjectOnPlane(position - approach, Vector3.up).normalized;
+        float side = Vector3.Dot(travel, -sign.right);
+        Vector3 arrow = Mathf.Abs(side) < .35f && Vector3.Dot(travel, onward) > 0
+            ? Vector3.up : Vector3.right * -Mathf.Sign(side);
+        BusSymbol(sign, new Vector3(.155f, 1.77f, -.043f), .87f, -1f);
+        Vector3 middle = new(-.155f, 1.77f, -.047f);
+        Vector3 tip = middle + arrow * .103f;
+        Vector3 cross = new(-arrow.y, arrow.x, 0);
+        SignStroke(sign, middle - arrow * .095f, tip);
+        SignStroke(sign, tip, tip - arrow * .072f + cross * .053f);
+        SignStroke(sign, tip, tip - arrow * .072f - cross * .053f);
+    }
+
+    private void SignStroke(Transform sign, Vector3 start, Vector3 end)
+    {
+        Vector3 stroke = end - start;
+        Transform line = Part(sign, "Стрелка", PrimitiveType.Cube, (start + end) * .5f,
+            new Vector3(stroke.magnitude + .014f, .029f, .008f), Cream, solid: false);
+        line.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(stroke.y, stroke.x) * Mathf.Rad2Deg);
+    }
+
+    private void BusSymbol(Transform sign, Vector3 centre, float scale, float face)
+    {
+        Part(sign, "Силуэт автобуса", PrimitiveType.Cube, centre,
+            new Vector3(.235f, .14f, .009f) * scale, Cream, solid: false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Part(sign, "Окно автобуса", PrimitiveType.Cube, centre + new Vector3(side * .049f, .024f, face * .009f) * scale,
+                new Vector3(.075f, .052f, .008f) * scale, SignBlue, solid: false);
+            Part(sign, "Колесо автобуса", PrimitiveType.Cube, centre + new Vector3(side * .069f, -.073f, 0) * scale,
+                new Vector3(.045f, .038f, .009f) * scale, Cream, solid: false);
+        }
     }
 
     private BoxCollider Boundary(string boundaryName, Vector3 position, Vector3 size)
@@ -316,7 +368,11 @@ public sealed class ParkBusPostNight : MonoBehaviour
         if (beat != Beat.Waiting) return;
         if (!waitingForBus && Mathf.Abs(Feet.x - Seated.x) <= 3f && Feet.z < Seated.z + 2f)
             waitingForBus = true;
-        if (!waitingForBus) return;
+        if (!waitingForBus)
+        {
+            approachTime += delta;
+            return;
+        }
         elapsed += delta;
         if (drinkRemaining > 0)
         {
@@ -470,6 +526,11 @@ public sealed class ParkBusPostNight : MonoBehaviour
                 GUI.Label(new Rect(37, 28, 282, 38), "Первый автобус", title);
                 GUI.Label(new Rect(30, 63, 284, 28),
                     seated ? "Мышь — обзор · Tab — курсор" : "WASD — идти · Tab — курсор", caption);
+                if (!waitingForBus && approachTime >= WayfindingHintDelay)
+                {
+                    Fill(new Rect(23, 110, 310, 32), Ink);
+                    GUI.Label(new Rect(30, 110, 296, 32), "Остановка по синим указателям", caption);
+                }
             }
             if (canInteract && seated)
             {

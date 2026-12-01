@@ -7,6 +7,8 @@ public static class ParkProgress
     public const string RecordsScene = "Assets/NightPark/RecordsPostNight.unity";
     public const string EditScene = "Assets/NightPark/ApartmentPostNight.unity";
     public const string HomeScene = "Assets/NightPark/HomePostNight.unity";
+    public const string TerryScene = "Assets/NightPark/TerryPostNight.unity";
+    public const string FinalScene = "Assets/NightPark/FinalPostNight.unity";
     private const string CompletedKey = "Terry.Progress.CompletedNight.v1";
     private const string ContinueKey = "Terry.Progress.ContinueNight.v1";
 
@@ -21,6 +23,8 @@ public static class ParkProgress
     public static bool PendingRecords => PendingWalk == 3 && PlayerPrefs.HasKey(RecordsKey);
     public static bool PendingEdit => PendingWalk == 4 && PlayerPrefs.GetInt(FinishedPostNightKey) != 4;
     public static bool PendingHome => PendingWalk == 5 && PlayerPrefs.GetInt(FinishedPostNightKey) != 5;
+    public static bool PendingTerry => PendingWalk == 6;
+    public static bool PendingFinale => PendingWalk == 7;
     public static int RecordsCollected => PlayerPrefs.GetInt(RecordsKey, 0);
 
     // Recognise saves created before the main menu was introduced.
@@ -41,7 +45,7 @@ public static class ParkProgress
     {
         PlayerPrefs.SetInt(CompletedKey, Mathf.Max(CompletedNight, number));
         PlayerPrefs.DeleteKey(FinishedPostNightKey);
-        if (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number)) PlayerPrefs.SetInt(WalkKey, number);
+        if (number >= 6 || (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number))) PlayerPrefs.SetInt(WalkKey, number);
         if (number == 2) PlayerPrefs.SetInt(BusKey, 1);
         if (number == 3) PlayerPrefs.SetInt(RecordsKey, 0);
         if (number == 4) PlayerPrefs.DeleteKey(UploadKey);
@@ -67,7 +71,7 @@ public static class ParkProgress
     {
         PlayerPrefs.DeleteKey(WalkKey);
         PlayerPrefs.DeleteKey(FinishedPostNightKey);
-        PlayerPrefs.SetInt(ContinueKey, day + 1);
+        PlayerPrefs.SetInt(ContinueKey, Mathf.Min(7, day + 1));
         PlayerPrefs.Save();
     }
 
