@@ -27,8 +27,10 @@ internal static class ParkMascots
             renderer.sharedMaterial = material;
             var tint = new MaterialPropertyBlock();
             tint.SetColor("_BaseColor", color);
+            if (kind == ParkMascot.Umi)
+                tint.SetColor("_EmissiveColor", color * .24f);
             renderer.SetPropertyBlock(tint);
-            if (lion || kind == ParkMascot.Umi || kind == ParkMascot.Kesha)
+            if (lion || kind == ParkMascot.Kesha)
             {
                 g.layer = SurveillanceLayer;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;

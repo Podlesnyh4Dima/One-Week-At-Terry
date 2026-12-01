@@ -92,6 +92,11 @@ public sealed class ParkAnimatronicSettings : MonoBehaviour
                 p.keshaInterval = night >= 6 ? 55 : 62;
                 p.visitInterval = night >= 6 ? 39 : 50;
             }
+            if (night == 7)
+            {
+                p.approachStep = 6;
+                p.visitInterval = 36;
+            }
             return p;
         }
     }

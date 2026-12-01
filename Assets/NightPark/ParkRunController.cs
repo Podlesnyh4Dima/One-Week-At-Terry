@@ -13,6 +13,22 @@ public sealed class ParkRunController : MonoBehaviour
     {
         public Transform seat;
         public Transform cover;
+        // Eye positions in the attraction's local coordinates, from the post into shelter.
+        public Vector3[] shelterRoute;
+        public Vector3 shelterPeek;
+        [NonSerialized] public float[] shelterDistances;
+        public float ShelterLength => shelterDistances == null ? 0f : shelterDistances[shelterDistances.Length - 1];
+        public Transform shelterDoor;
+        [NonSerialized] public Vector3 closedDoorPosition;
+        [NonSerialized] public Quaternion closedDoorRotation;
+        public Vector3 hideEye = new Vector3(0f, .08f, -1.08f);
+        public Vector3 peekEye = new Vector3(0f, 1f, -1.08f);
+
+        public Vector3 CounterEnd(float forward)
+        {
+            float side = -Mathf.Sign(cover.localPosition.x);
+            return seat.TransformPoint(new Vector3(side * 1.15f, 0f, forward));
+        }
         public Camera surveillance;
         // Ordered from the seated viewpoint out to the public alley.
         public Transform[] approach;
@@ -60,6 +76,8 @@ public sealed class ParkRunController : MonoBehaviour
     public int CameraCount => posts.Length;
     public int YardPost => Array.FindIndex(posts, p => p.Name == "Мусорка");
     public Transform PostSeat(int index) => posts[index].seat;
+    public string PostName(int index) => posts[index].Name;
+    public Camera PostCamera(int index) => posts[index].surveillance;
     public int SelectedChannel => liveCamera ? channel : -1;
     private Camera liveCamera;
     private RenderTexture video;
@@ -141,7 +159,7 @@ public sealed class ParkRunController : MonoBehaviour
     private float coverBlend, peekBlend;
     public bool UsingCover => takingCover || coverBlend > 0f;
     public bool IsHidden => takingCover && coverBlend >= 1f && peekBlend <= .001f;
-    public bool IsPeeking => takingCover && peekBlend > .001f;
+    public bool IsPeeking => takingCover && coverBlend >= 1f && peekBlend > .001f;
 
     public bool IsRunning => destination >= 0;
 
@@ -149,6 +167,7 @@ public sealed class ParkRunController : MonoBehaviour
     public bool CanRepairHere => !IsRunning && !UsingCover && !liveCamera && !mapOpen;
 
     public int CircusPost => Array.FindIndex(posts, p => p.Name == "Цирковой шатёр");
+    public int WheelPost => Array.FindIndex(posts, p => p.Name == "Колесо обозрения");
 
     public FirstNightRules CreateNight(int number, ParkAnimatronicSettings.Profile custom = null)
     {
@@ -162,8 +181,10 @@ public sealed class ParkRunController : MonoBehaviour
         }
         GetComponent<Camera>().cullingMask &= ~(1 << ParkMascots.SurveillanceLayer);
         var config = GetComponent<ParkAnimatronicSettings>();
-        return new FirstNightRules(exits, CircusPost,
-            Array.FindIndex(posts, p => p.Name == "Черепашье логово"), new System.Random(), number,
+        int PostNamed(string label) => Array.FindIndex(posts, post => post.Name == label);
+        return new FirstNightRules(exits, CircusPost, PostNamed("Черепашье логово"),
+            PostNamed("Ресторан"), PostNamed("Колесо обозрения"),
+            PostNamed("Пиратский корабль"), PostNamed("Станция для паровоза"), new System.Random(), number,
             night.IsChannelAvailable(YardPost) ? -1 : YardPost, night.IsChannelAvailable,
             custom ?? (config && config.useCustomSettings ? config.custom : null));
     }
@@ -218,7 +239,7 @@ public sealed class ParkRunController : MonoBehaviour
         return ParkMascots.Create(kind, posts[0].cover.GetComponent<Renderer>().sharedMaterial);
     }
 
-    public bool PlaceFalcon(Transform actor, int room)
+    public bool TryPlaceVisitor(Transform actor, int room, bool flying)
     {
         Transform seat = posts[room].seat;
         // Try both sides at several heights. Stay inside the actual look limits.
@@ -227,7 +248,7 @@ public sealed class ParkRunController : MonoBehaviour
         {
             float yawAngle = side * lookAngle * UnityEngine.Random.Range(.65f, 1f);
             side = -side;
-            float pitchAngle = UnityEngine.Random.Range(-32f, 12f);
+            float pitchAngle = flying ? UnityEngine.Random.Range(-32f, 12f) : 0f;
             Vector3 direction = seat.rotation * Quaternion.Euler(pitchAngle, yawAngle, 0) * Vector3.forward;
             float distance = UnityEngine.Random.Range(3.5f, 8f);
             if (Physics.SphereCast(seat.position, .16f, direction, out RaycastHit hit, distance,
@@ -235,24 +256,62 @@ public sealed class ParkRunController : MonoBehaviour
                 distance = hit.distance - 1.1f;
             if (distance < 1.8f) continue;
             Vector3 point = seat.position + direction * distance;
-            if (Physics.CheckSphere(point, 1.1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+            if (!flying) point.y = seat.position.y - .22f;
+            if (Physics.CheckSphere(point, flying ? 1.1f : .5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
             actor.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(-direction, Vector3.up)));
             return true;
         }
         return false;
     }
 
-    public void PlaceVisitor(Transform actor, int room, bool wolf)
+    public void ShowUmiApproach(Transform actor, int room, float progress, bool leaving = false)
     {
-        Transform seat = posts[room].seat;
-        Vector3 forward = Vector3.ProjectOnPlane(seat.forward, Vector3.up).normalized;
-        Vector3 offset = forward * 2.7f + seat.right * (wolf ? -.35f : .55f);
-        actor.SetPositionAndRotation(seat.position + offset + Vector3.up * (wolf ? -.22f : .3f),
-            Quaternion.LookRotation(-forward));
+        Post post = posts[room];
+        Vector3 finish = post.CounterEnd(1.6f);
+        Vector3 previous = post.approach.Length > 0 ? post.approach[post.approach.Length - 1].position : finish;
+        float total = 0f;
+        for (int i = post.approach.Length - 2; i >= -1; i--)
+        {
+            Vector3 next = i < 0 ? finish : post.approach[i].position;
+            total += Vector3.Distance(previous, next);
+            previous = next;
+        }
+        float travelled = total * Mathf.Clamp01(progress);
+        float remaining = travelled;
+        previous = post.approach.Length > 0 ? post.approach[post.approach.Length - 1].position : finish;
+        for (int i = post.approach.Length - 2; i >= -1; i--)
+        {
+            Vector3 next = i < 0 ? finish : post.approach[i].position;
+            float length = Vector3.Distance(previous, next);
+            if (remaining <= length || i < 0)
+            {
+                Vector3 point = Vector3.Lerp(previous, next, length > .001f ? remaining / length : 1f);
+                point.y = post.seat.parent.position.y + .065f * Mathf.Abs(Mathf.Sin(travelled * 3.8f));
+                Vector3 heading = Vector3.ProjectOnPlane(next - previous, Vector3.up);
+                actor.position = point;
+                if (heading.sqrMagnitude > .001f) actor.rotation = Quaternion.LookRotation(leaving ? -heading : heading);
+                return;
+            }
+            remaining -= length;
+            previous = next;
+        }
     }
 
     public void PlaceMascot(Transform actor, int room, ParkMascot kind)
     {
+        if (kind == ParkMascot.Terry)
+        {
+            bool atTent = room == CircusPost;
+            foreach (Transform part in actor)
+                part.gameObject.layer = atTent ? 0 : ParkMascots.SurveillanceLayer;
+            if (atTent)
+            {
+                Transform tent = posts[room].seat.parent;
+                actor.SetPositionAndRotation(tent.TransformPoint(new Vector3(0f, 0f, -7.15f)),
+                    tent.rotation * Quaternion.Euler(0f, 200f, 0f));
+                return;
+            }
+        }
         var cam = posts[room].surveillance.transform;
         Vector3 centre = posts[room].seat.parent.position;
         Vector3 ground = Vector3.Lerp(centre,cam.position,.55f);
@@ -264,6 +323,25 @@ public sealed class ParkRunController : MonoBehaviour
 
     private void Awake()
     {
+        foreach (Post post in posts)
+        {
+            if (post.shelterRoute != null && post.shelterRoute.Length > 0)
+            {
+                post.shelterDistances = new float[post.shelterRoute.Length];
+                Vector3 previous = post.seat.position;
+                float length = 0f;
+                for (int i = 0; i < post.shelterRoute.Length; i++)
+                {
+                    Vector3 point = post.seat.parent.TransformPoint(post.shelterRoute[i]);
+                    length += Vector3.Distance(previous, point);
+                    post.shelterDistances[i] = length;
+                    previous = point;
+                }
+            }
+            if (!post.shelterDoor) continue;
+            post.closedDoorPosition = post.shelterDoor.localPosition;
+            post.closedDoorRotation = post.shelterDoor.localRotation;
+        }
         night = GetComponent<ParkNightShift>();
         playerCamera = GetComponent<Camera>();
         restingFov = playerCamera.fieldOfView;
@@ -302,11 +380,15 @@ public sealed class ParkRunController : MonoBehaviour
         destination = next;
         path.Clear();
         AddPoint(transform.position);
+        AddPoint(posts[current].CounterEnd(0f));
+        AddPoint(posts[current].CounterEnd(1.6f));
         foreach (Transform step in posts[current].approach) AddPoint(step.position);
         for (int i = 0; i < passage.corners.Length; i++)
             AddPoint(passage.corners[forward ? i : passage.corners.Length - 1 - i].position);
         Transform[] arrival = posts[destination].approach;
         for (int i = arrival.Length - 1; i >= 0; i--) AddPoint(arrival[i].position);
+        AddPoint(posts[destination].CounterEnd(1.6f));
+        AddPoint(posts[destination].CounterEnd(0f));
         AddPoint(posts[destination].seat.position);
         distance = 0f;
         for (int i = 1; i < path.Count; i++) distance += Vector3.Distance(path[i - 1], path[i]);
@@ -336,7 +418,14 @@ public sealed class ParkRunController : MonoBehaviour
             targetYaw = Mathf.Clamp(targetYaw + horizontal * step, -lookAngle, lookAngle);
             pitch = Mathf.Clamp(pitch + vertical * step, -45f, 32f);
             yaw = Mathf.MoveTowards(yaw, targetYaw, 95f * Time.deltaTime);
-            transform.rotation = posts[current].seat.rotation * Quaternion.Euler(pitch, yaw, 0);
+            Post post = posts[current];
+            Quaternion view = post.seat.rotation;
+            if (post.shelterDoor && peekBlend > 0f)
+            {
+                Quaternion outward = post.shelterDoor.parent.rotation * post.closedDoorRotation * Quaternion.Euler(0f, 180f, 0f);
+                view = Quaternion.Slerp(view, outward, Mathf.SmoothStep(0f, 1f, peekBlend));
+            }
+            transform.rotation = view * Quaternion.Euler(pitch, yaw, 0);
             return;
         }
 
@@ -393,15 +482,63 @@ public sealed class ParkRunController : MonoBehaviour
 
     private void UpdateCoverView()
     {
-        coverBlend = Mathf.MoveTowards(coverBlend, takingCover ? 1f : 0f, 3f * Time.deltaTime);
-        peekBlend = Mathf.MoveTowards(peekBlend, takingCover && peekHeld && coverBlend >= 1f ? 1f : 0f, 4f * Time.deltaTime);
         Post post = posts[current];
-        // The front of each counter faces the park. Crouch on the player's side,
-        // then raise the viewpoint just above its top while the button is held.
-        Vector3 localEye = new Vector3(0f, Mathf.SmoothStep(.08f, 1f, peekBlend), -1.08f);
-        Vector3 eye = post.cover.TransformPoint(localEye);
-        transform.position = Vector3.Lerp(post.seat.position, eye, Mathf.SmoothStep(0f, 1f, coverBlend));
-        if (!IsPeeking)
+        bool routed = post.shelterRoute != null && post.shelterRoute.Length > 0;
+        float speed = routed ? 1f / Mathf.Clamp(post.shelterRoute.Length * .35f, .75f, 1.65f) : 3f;
+        const float stride = 1.45f;
+        bool sprint = post.ShelterLength >= 4.5f;
+        if (sprint) speed = 5f / post.ShelterLength;
+        float previousBlend = coverBlend;
+        coverBlend = Mathf.MoveTowards(coverBlend, takingCover ? 1f : 0f, speed * Time.deltaTime);
+        peekBlend = Mathf.MoveTowards(peekBlend, takingCover && peekHeld && coverBlend >= 1f ? 1f : 0f, 4f * Time.deltaTime);
+        float peek = Mathf.SmoothStep(0f, 1f, peekBlend);
+        if (routed)
+        {
+            Vector3[] route = post.shelterRoute;
+            float travelled = post.ShelterLength * (sprint ? coverBlend : Mathf.SmoothStep(0f, 1f, coverBlend));
+            int segment = 0;
+            while (segment < route.Length - 1 && travelled > post.shelterDistances[segment]) segment++;
+            float start = segment == 0 ? 0f : post.shelterDistances[segment - 1];
+            Vector3 from = segment == 0 ? post.seat.localPosition : route[segment - 1];
+            Vector3 eye = Vector3.Lerp(from, route[segment], Mathf.InverseLerp(start, post.shelterDistances[segment], travelled));
+            Vector3 position = post.seat.parent.TransformPoint(Vector3.Lerp(eye, post.shelterPeek, peek));
+            if (sprint && coverBlend > 0f && coverBlend < 1f)
+            {
+                float phase = travelled / stride;
+                if (previousBlend == 0f || previousBlend == 1f ||
+                    Mathf.FloorToInt(previousBlend * post.ShelterLength / stride) != Mathf.FloorToInt(phase))
+                    night.PlayRunStep();
+                float intensity = Mathf.SmoothStep(0f, 1f, Mathf.Min(travelled, post.ShelterLength - travelled) / .85f);
+                position.y += .085f * Mathf.Sin(2f * Mathf.PI * phase) * intensity;
+                Vector3 heading = post.seat.parent.TransformVector(route[segment] - from);
+                if (!takingCover) heading = -heading;
+                heading.y = 0f;
+                float direction = heading.sqrMagnitude > .001f ? Quaternion.LookRotation(heading).eulerAngles.y : post.seat.eulerAngles.y;
+                float facing = Mathf.LerpAngle(post.seat.eulerAngles.y, direction, intensity);
+                transform.rotation = Quaternion.Slerp(transform.rotation,
+                    Quaternion.Euler(RunPitch * intensity, facing, 1.6f * Mathf.Sin(Mathf.PI * phase) * intensity),
+                    1f - Mathf.Exp(-16f * Time.deltaTime));
+            }
+            transform.position = position;
+            if (post.shelterDoor)
+            {
+                Transform door = post.shelterDoor;
+                Vector3 half = post.closedDoorRotation * Vector3.right * (door.localScale.x * .5f);
+                // Open for entry, pull the door closer while hidden, then push it out to peek.
+                float entry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.38f, .73f, coverBlend));
+                float sheltered = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.82f, 1f, coverBlend));
+                float angle = entry * Mathf.Lerp(70f, 32f, sheltered);
+                Quaternion swing = Quaternion.AngleAxis(Mathf.Lerp(angle, 64f, peek), Vector3.up);
+                door.localRotation = swing * post.closedDoorRotation;
+                door.localPosition = post.closedDoorPosition - half + swing * half;
+            }
+        }
+        else
+        {
+            Vector3 eye = post.cover.TransformPoint(Vector3.Lerp(post.hideEye, post.peekEye, peek));
+            transform.position = Vector3.Lerp(post.seat.position, eye, Mathf.SmoothStep(0f, 1f, coverBlend));
+        }
+        if (!IsPeeking && !(sprint && coverBlend > 0f && coverBlend < 1f))
         {
             pitch = yaw = targetYaw = 0f;
             transform.rotation = post.seat.rotation;
@@ -547,7 +684,7 @@ public sealed class ParkRunController : MonoBehaviour
         get
         {
             float scale = MapScale;
-            return new Rect(12f * scale, Screen.height - 56f * scale, 210f * scale, 44f * scale);
+            return new Rect(12f * scale, Screen.height - 56f * scale, (Screen.width - 210f * scale) * .5f, 44f * scale);
         }
     }
 
@@ -593,7 +730,9 @@ public sealed class ParkRunController : MonoBehaviour
         GUI.Label(new Rect(220, 6, split - 238, 36), $"КАМ {channel + 1:00}  ·  {posts[channel].Name}", titleStyle);
         GUI.Label(new Rect(split + 16, 17, width - split - 32, 35), "Камеры парка", titleStyle);
         if (night)
-            GUI.Label(new Rect(split + 16, 55, width - split - 32, 28), night.IsPostNight ? "После первой ночи · 06:00" : night.IsCustom ? $"Custom Night · {night.Hour:00} ч" : $"Ночь {night.Number} · {night.Hour:00} ч", hintStyle);
+            GUI.Label(new Rect(split + 16, 55, width - split - 32, 28),
+                night.IsPostNight ? (night.Number == 3 ? "После третьей ночи · 06:00" : "После первой ночи · 06:00") :
+                night.IsCustom ? $"Custom Night · {night.Hour:00} ч" : $"Ночь {night.Number} · {night.Hour:00} ч", hintStyle);
 
         Rect chart = new Rect(split + 16, 92, width - split - 32, height - 184);
         DrawCameraChart(chart);
