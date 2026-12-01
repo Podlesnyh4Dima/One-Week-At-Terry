@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 namespace Terry.MiniGames
@@ -8,6 +8,18 @@ namespace Terry.MiniGames
         [Header("Сцена")]
         [SerializeField] Transform child;
         [SerializeField] Camera stageCamera;
+        [SerializeField] InnerPark innerPark;
+        [SerializeField] Renderer entranceArch;
+        [SerializeField] RidePark ridePark;
+        int layer, destinationLayer;
+        bool changingLayer;
+        float curtainTime, cameraRestY;
+        const float CloseTime = 0.45f, BlackoutTime = 0.12f;
+        Renderer LeftStage => layer switch { 0 => tent, 1 => innerPark.aviary, _ => ridePark.wheelMeadow };
+        Renderer RightStage => layer switch { 0 => grotto, 1 => innerPark.moonStage, _ => ridePark.elephantStage };
+        Renderer Gate => layer switch { 0 => entranceArch, 1 => innerPark.arch, _ => ridePark.arch };
+        float LayerHeight => layer switch { 0 => 0, 1 => innerPark.transform.localPosition.y, _ => ridePark.transform.localPosition.y };
+        bool AtGate => Mathf.Abs(child.position.x - Gate.bounds.center.x) < 1.15f;
         [SerializeField] Renderer tent, entrance, grotto;
         [SerializeField] Transform ball;
         [SerializeField] Transform[] notes;
@@ -34,7 +46,7 @@ namespace Terry.MiniGames
 
         internal Action OnCompleted { private get; set; }
 
-        readonly bool[] watched = new bool[2];
+        readonly bool[] watched = new bool[6];
         static readonly Color Ink = new Color32(49, 32, 28, 255);
         static readonly Color Paper = new Color32(255, 226, 171, 255);
         static readonly Color Gold = new Color32(246, 178, 78, 255);
@@ -42,10 +54,11 @@ namespace Terry.MiniGames
         float gait, facing = 1, watchSeconds, ending;
         int activeShow = -1;
         bool finished;
-        int Count => (watched[0] ? 1 : 0) + (watched[1] ? 1 : 0);
+        int visitedShows;
 
         void Start()
         {
+            cameraRestY = stageCamera.transform.localPosition.y;
             spawn = child.localPosition;
             childScale = child.localScale;
             childRotation = child.localRotation;
@@ -80,6 +93,8 @@ namespace Terry.MiniGames
                 else if (Input.GetKeyDown(KeyCode.Return))
                 {
                     Array.Clear(watched, 0, watched.Length);
+                    visitedShows = 0;
+                    layer = 0;
                     child.localPosition = spawn;
                     child.localRotation = childRotation;
                     child.localScale = childScale;
@@ -94,22 +109,67 @@ namespace Terry.MiniGames
                 return;
             }
 
+            if (changingLayer)
+            {
+                AdvanceCurtain(dt);
+                return;
+            }
+            if (AtGate && layer < 2 && Input.GetKeyDown(KeyCode.W))
+            {
+                BeginLayerChange(layer + 1);
+                return;
+            }
+            if (AtGate && layer > 0 && Input.GetKeyDown(KeyCode.S))
+            {
+                BeginLayerChange(layer - 1);
+                return;
+            }
             int direction = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0)
                           - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
             Walk(direction, dt);
+        }
+
+        void BeginLayerChange(int destination)
+        {
+            destinationLayer = destination;
+            changingLayer = true;
+            showAudio.PlayOneShot(innerPark.curtainSlide, .42f);
+            curtainTime = 0;
+            watchSeconds = 0;
+            activeShow = -1;
+        }
+
+        void AdvanceCurtain(float dt)
+        {
+            float previous = curtainTime;
+            curtainTime += dt;
+            if (previous < CloseTime && curtainTime >= CloseTime)
+            {
+                layer = destinationLayer;
+                Vector3 pos = transform.TransformPoint(spawn + Vector3.up * LayerHeight);
+                pos.x = Gate.bounds.center.x;
+                child.position = pos;
+                child.localRotation = childRotation;
+                gait = 0;
+                // Always present at least one fully closed frame, including on a long frame.
+                curtainTime = CloseTime;
+            }
+            if (previous < CloseTime + BlackoutTime && curtainTime >= CloseTime + BlackoutTime)
+                showAudio.PlayOneShot(innerPark.curtainSlide, .36f);
+            changingLayer = curtainTime < CloseTime * 2 + BlackoutTime;
         }
 
         void Walk(int direction, float dt)
         {
             float previous = child.position.x;
             float x = Mathf.Clamp(previous + direction * walkSpeed * dt,
-                tent.bounds.center.x - tent.bounds.extents.x * 0.55f, grotto.bounds.center.x + grotto.bounds.extents.x * 0.55f);
+                LeftStage.bounds.center.x - LeftStage.bounds.extents.x * 0.55f, RightStage.bounds.center.x + RightStage.bounds.extents.x * 0.55f);
             float distance = x - previous;
             if (distance != 0) facing = Mathf.Sign(distance);
             gait = distance == 0 ? 0 : gait + Mathf.Abs(distance) * 4.2f;
             Vector3 pos = child.position;
             pos.x = x;
-            pos.y = transform.TransformPoint(spawn).y + Mathf.Abs(Mathf.Sin(gait)) * 0.05f;
+            pos.y = transform.TransformPoint(spawn + Vector3.up * LayerHeight).y + Mathf.Abs(Mathf.Sin(gait)) * 0.05f;
             child.position = pos;
             child.localScale = Vector3.Scale(childScale, new Vector3(facing, 1, 1));
             child.localRotation = childRotation * Quaternion.Euler(0, 0, Mathf.Sin(gait) * 2.8f);
@@ -121,9 +181,10 @@ namespace Terry.MiniGames
             Vector3 cam = stageCamera.transform.position;
             float halfWidth = (entrance.bounds.center.z - cam.z) *
                 Mathf.Tan(stageCamera.fieldOfView * Mathf.Deg2Rad / 2f) * stageCamera.aspect;
-            float left = tent.bounds.min.x + halfWidth;
-            float right = grotto.bounds.max.x - halfWidth;
+            float left = LeftStage.bounds.min.x + halfWidth;
+            float right = RightStage.bounds.max.x - halfWidth;
             cam.x = left < right ? Mathf.Clamp(child.position.x, left, right) : (left + right) / 2;
+            cam.y = transform.TransformPoint(new Vector3(0, cameraRestY + LayerHeight, 0)).y;
             stageCamera.transform.position = cam;
 
             float t = Time.unscaledTime;
@@ -143,8 +204,8 @@ namespace Terry.MiniGames
         void UpdateShow(float dt)
         {
             float x = child.position.x;
-            int show = Mathf.Abs(x - tent.bounds.center.x) < watchRadius ? 0 :
-                       Mathf.Abs(x - grotto.bounds.center.x) < watchRadius ? 1 : -1;
+            int show = Mathf.Abs(x - LeftStage.bounds.center.x) < watchRadius ? layer * 2 :
+                       Mathf.Abs(x - RightStage.bounds.center.x) < watchRadius ? layer * 2 + 1 : -1;
             if (show != activeShow)
             {
                 activeShow = show;
@@ -154,10 +215,19 @@ namespace Terry.MiniGames
             watchSeconds += dt;
             if (watchSeconds < WatchTime) return;
             watched[show] = true;
-            showAudio.PlayOneShot(melodies[show], 0.55f);
-            finished = Count == 2;
+            visitedShows++;
+            AudioClip cue = show switch
+            {
+                2 => innerPark.birdDuet,
+                3 => innerPark.magicMarch,
+                4 => ridePark.wheelChime,
+                5 => ridePark.brassCall,
+                _ => melodies[show]
+            };
+            showAudio.PlayOneShot(cue, 0.55f);
+            finished = visitedShows == watched.Length;
             if (finished)
-                fadeStartsAt = Mathf.Max(FinalPause, melodies[show].length - FadeDuration + 0.4f);
+                fadeStartsAt = Mathf.Max(FinalPause, cue.length - FadeDuration + 0.4f);
         }
 
         static void Fill(Rect rect, Color color)
@@ -175,9 +245,36 @@ namespace Terry.MiniGames
             GUI.Label(rect, text, label);
         }
 
+        void DrawKey(Texture2D key, Vector3 anchor)
+        {
+            Vector3 pixel = stageCamera.WorldToScreenPoint(anchor);
+            float size = Mathf.Min(Screen.width, Screen.height) * .078f;
+            GUI.DrawTexture(new Rect(pixel.x - size / 2, Screen.height - pixel.y - size / 2, size, size), key);
+        }
+
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || !finished) return;
+            if (Event.current.type != EventType.Repaint) return;
+            if (!finished)
+            {
+                if (changingLayer)
+                {
+                    float amount = Mathf.Min(curtainTime / CloseTime, (2 * CloseTime + BlackoutTime - curtainTime) / CloseTime);
+                    float panelWidth = Mathf.Ceil(Screen.width * .5f) + 1;
+                    float edge = panelWidth * Mathf.SmoothStep(0, 1, amount);
+                    GUI.DrawTexture(new Rect(edge - panelWidth, 0, panelWidth, Screen.height), innerPark.curtain);
+                    GUI.DrawTextureWithTexCoords(new Rect(Screen.width - edge, 0, panelWidth, Screen.height),
+                        innerPark.curtain, new Rect(1, 0, -1, 1));
+                }
+                else if (AtGate)
+                {
+                    if (layer < 2)
+                        DrawKey(innerPark.enterKey, new Vector3(Gate.bounds.center.x, Gate.bounds.max.y + .18f, Gate.bounds.center.z));
+                    if (layer > 0)
+                        DrawKey(innerPark.returnKey, child.position + new Vector3(.67f, 1.18f, 0));
+                }
+                return;
+            }
             float fade = Fade;
             if (fade <= 0) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
@@ -202,3 +299,4 @@ namespace Terry.MiniGames
         }
     }
 }
+

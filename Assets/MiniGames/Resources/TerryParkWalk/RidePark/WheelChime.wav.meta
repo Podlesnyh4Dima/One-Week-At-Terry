@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: c88cb990359845fe9bf8585d3d2d5bc5
+AudioImporter:
+  serializedVersion: 8
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    sampleRateSetting: 0
+    sampleRateOverride: 22050
+    compressionFormat: 0
+    quality: 1
+    conversionMode: 0
+  forceToMono: 0
+  normalize: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
