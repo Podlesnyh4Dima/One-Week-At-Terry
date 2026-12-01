@@ -29,6 +29,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
     private readonly float[] focalLengths = new float[SourceCount];
     private readonly int[] channels = new int[SourceCount];
     private ApartmentMovement movement;
+    private ApartmentToilet toilet;
     private ParkUploadDraft draft;
     private VolumeProfile archiveProfile;
     private RenderTexture thumbnailFrame;
@@ -43,19 +44,20 @@ public sealed class ParkEditPostNight : MonoBehaviour
     private bool NearDesk => (transform.position - deskApproach.position).sqrMagnitude <= 1.1f * 1.1f;
     private bool CanPublish => archiveReady && draft.sequence.Count > 0 && !string.IsNullOrWhiteSpace(draft.title);
     private int Thumbnail => draft.thumbnail >= 0 ? draft.thumbnail : draft.sequence[0];
-    private float TotalDuration
+    private float TotalDuration => ArchiveDuration(draft.sequence);
+
+    internal static float ArchiveDuration(System.Collections.Generic.IReadOnlyList<int> sequence)
     {
-        get
-        {
-            float duration = 0;
-            foreach (int index in draft.sequence) duration += Durations[index];
-            return duration;
-        }
+        if (sequence == null) return 0;
+        float duration = 0;
+        foreach (int index in sequence) duration += Durations[Mathf.Clamp(index, 0, SourceCount - 1)];
+        return duration;
     }
 
     private void Start()
     {
         movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
+        toilet = FindFirstObjectByType<ApartmentToilet>();
         campaign = ParkProgress.PendingEdit;
         draft = campaign ? ParkProgress.LoadUploadDraft() : new ParkUploadDraft();
         SceneManager.LoadSceneAsync(ParkProgress.GameScene, LoadSceneMode.Additive);
@@ -120,7 +122,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.Tab)) pointerMode = !pointerMode;
             UpdateCursor();
             movement.ReadInput(Time.unscaledDeltaTime);
-            if (Input.GetKeyDown(KeyCode.E) && NearDesk) OpenDesk();
+            if (Input.GetKeyDown(KeyCode.E) && (!toilet || !toilet.TryInteract(transform)) && NearDesk) OpenDesk();
             return;
         }
 
@@ -197,9 +199,16 @@ public sealed class ParkEditPostNight : MonoBehaviour
 
     private void UpdateArchiveShot()
     {
-        cameras[source].fieldOfView = focalLengths[source] - .65f * clipTime / Durations[source];
-        archiveTerry.gameObject.SetActive(source == 1);
-        archiveTerry.position = archiveStart + archiveTerry.right * Mathf.Lerp(-2.2f, 1.9f, clipTime / Durations[source]);
+        FrameArchiveShot(cameras[source], focalLengths[source], archiveTerry, archiveStart, source, clipTime);
+    }
+
+    internal static void FrameArchiveShot(Camera camera, float fieldOfView, Transform terry, Vector3 start, int source, float time)
+    {
+        float progress = time / Durations[source];
+        camera.fieldOfView = fieldOfView - .65f * progress;
+        if (!terry) return;
+        terry.gameObject.SetActive(source == 1);
+        terry.position = start + terry.right * Mathf.Lerp(-2.2f, 1.9f, progress);
     }
 
     private void Play(bool sequence)
@@ -343,7 +352,9 @@ public sealed class ParkEditPostNight : MonoBehaviour
             GUI.Label(new Rect(37, 54, 250, 26), "WASD — идти · мышь — обзор", quiet);
             if (NearDesk && GUI.Button(new Rect(width / 2 - 105, height - 71, 210, 43), "Сесть за компьютер [E]", action))
                 OpenDesk();
+            if (toilet) toilet.DrawPrompt(transform, width, height);
         }
+        if (toilet) toilet.DrawFeedback(width, height);
         GUI.matrix = oldMatrix;
     }
 

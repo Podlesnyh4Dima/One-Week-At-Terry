@@ -162,6 +162,7 @@ public sealed class ParkRunController : MonoBehaviour
     public bool IsPeeking => takingCover && coverBlend >= 1f && peekBlend > .001f;
 
     public bool IsRunning => destination >= 0;
+    internal int PursuitTarget => IsRunning ? destination : current;
 
     public int CurrentPost => current;
     public bool CanRepairHere => !IsRunning && !UsingCover && !liveCamera && !mapOpen;
@@ -189,9 +190,10 @@ public sealed class ParkRunController : MonoBehaviour
             custom ?? (config && config.useCustomSettings ? config.custom : null));
     }
 
-    public void PreparePostNight()
+    public void PreparePostNight(int startPost = -1)
     {
         CloseTablet();
+        if (startPost >= 0) current = startPost;
         mapOpen = takingCover = peekHeld = lookingAround = false;
         coverBlend = peekBlend = yaw = targetYaw = pitch = 0;
         destination = -1;
@@ -201,8 +203,43 @@ public sealed class ParkRunController : MonoBehaviour
         enabled = true;
     }
 
+    internal Vector3 PostAlley(int index)
+    {
+        Post post = posts[index];
+        return post.approach.Length > 0 ? post.approach[^1].position : post.seat.position;
+    }
+
+    internal int BuildPursuitLeg(int from, int target, List<Vector3> waypoints)
+    {
+        waypoints.Clear();
+        if (from == target) return from;
+        var firstLeg = new Passage[posts.Length];
+        var pending = new Queue<int>();
+        pending.Enqueue(from);
+        while (pending.Count > 0 && firstLeg[target] == null)
+        {
+            int current = pending.Dequeue();
+            foreach (Passage passage in passages)
+            {
+                int next = passage.first == current ? passage.second : passage.second == current ? passage.first : -1;
+                if (next < 0 || next == from || firstLeg[next] != null) continue;
+                firstLeg[next] = firstLeg[current] ?? passage;
+                pending.Enqueue(next);
+            }
+        }
+        Passage leg = firstLeg[target];
+        if (leg == null) return from;
+        bool forward = leg.first == from;
+        for (int i = 0; i < leg.corners.Length; i++)
+            waypoints.Add(leg.corners[forward ? i : leg.corners.Length - 1 - i].position);
+        int destination = forward ? leg.second : leg.first;
+        waypoints.Add(PostAlley(destination));
+        return destination;
+    }
+
     // Shares the same viewpoint and lens as traversal; never introduces a free-fly controller.
-    public IEnumerator DirectView(Vector3 position, Vector3 subject, float holdSeconds)
+    public IEnumerator DirectView(Vector3 position, Vector3 subject, float holdSeconds,
+        float approachSeconds = 1.15f, float returnSeconds = .9f)
     {
         if (IsRunning || IsDirecting) yield break;
         IsDirecting = true;
@@ -213,7 +250,7 @@ public sealed class ParkRunController : MonoBehaviour
         Quaternion rotation = transform.rotation;
         float fov = playerCamera.fieldOfView;
         Quaternion shotRotation = Quaternion.LookRotation(subject - position);
-        for (float t = 0; t < 1; t += Time.unscaledDeltaTime / 1.15f)
+        for (float t = 0; t < 1; t += Time.unscaledDeltaTime / approachSeconds)
         {
             float blend = Mathf.SmoothStep(0, 1, t);
             transform.SetPositionAndRotation(Vector3.Lerp(origin, position, blend), Quaternion.Slerp(rotation, shotRotation, blend));
@@ -222,7 +259,7 @@ public sealed class ParkRunController : MonoBehaviour
         }
         transform.SetPositionAndRotation(position, shotRotation);
         yield return new WaitForSecondsRealtime(holdSeconds);
-        for (float t = 0; t < 1; t += Time.unscaledDeltaTime / .9f)
+        for (float t = 0; t < 1; t += Time.unscaledDeltaTime / returnSeconds)
         {
             float blend = Mathf.SmoothStep(0, 1, t);
             transform.SetPositionAndRotation(Vector3.Lerp(position, origin, blend), Quaternion.Slerp(shotRotation, rotation, blend));
@@ -831,13 +868,17 @@ public sealed class ParkRunController : MonoBehaviour
                 { exit = route; break; }
 
             Rect node = new Rect(mapPoints[i].x - 48, mapPoints[i].y - 18, 96, 36);
-            Color edge = i == current ? new Color32(252, 191, 103, 255) :
+            bool blocked = night.IsPassageBlocked(i);
+            bool unsafePost = blocked || night.IsHunterNearby(i);
+            Color edge = unsafePost ? new Color32(226, 129, 106, 255) :
+                i == current ? new Color32(252, 191, 103, 255) :
                 exit != null ? new Color32(115, 205, 187, 255) : new Color32(130, 135, 138, 255);
             Fill(node, edge);
             Fill(new Rect(node.x + 2, node.y + 2, node.width - 4, node.height - 4),
+                unsafePost ? new Color32(100, 54, 48, 255) :
                 exit != null ? new Color32(42, 85, 78, 255) : new Color32(53, 55, 58, 255));
-            GUI.Label(node, (i == ObjectivePost ? "◆ " : "") + posts[i].Name, mapLabelStyle);
-            if (exit != null && GUI.Button(node, GUIContent.none, GUIStyle.none))
+            GUI.Label(node, (blocked ? "× " : unsafePost ? "! " : i == ObjectivePost ? "◆ " : "") + posts[i].Name, mapLabelStyle);
+            if (exit != null && !blocked && GUI.Button(node, GUIContent.none, GUIStyle.none))
             {
                 BeginRun(exit);
                 break;

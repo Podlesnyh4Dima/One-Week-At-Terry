@@ -404,6 +404,8 @@ public sealed class ParkMainMenu : MonoBehaviour
             ParkProgress.PendingRecords ? "Сохранено: сбор записей" :
             ParkProgress.PendingEdit ? "Сохранено: монтаж и публикация" :
             ParkProgress.PendingHome ? "Сохранено: дома после пятой ночи" :
+            ParkProgress.PendingFinale ? "Сохранено: дом после седьмой ночи" :
+            ParkProgress.PendingTerry ? "Сохранено: улица после шестой ночи" :
             ParkProgress.PendingWalk != 0 ? $"Сохранено: прогулка после дня {ParkProgress.PendingWalk}" :
             ParkProgress.CompletedNight >= 7 ? "Доступно: Custom Night" :
             ParkPostNight.HasUnfinishedSegment ? "Сохранено: после первой ночи" : $"Сохранено: ночь {ParkProgress.ContinueNight}";
