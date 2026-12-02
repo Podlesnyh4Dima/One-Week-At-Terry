@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -61,6 +62,7 @@ public sealed class ParkPostNight : MonoBehaviour
         CurrentStep = checkpoint >= 4 ? Step.ReturnToEntrance : checkpoint == 3 ? Step.VerifyFeed :
             checkpoint == 2 ? Step.TuneTransmitter : Step.ReachCamera;
         player.ObjectivePost = checkpoint >= 4 ? 0 : yard;
+        if (checkpoint >= 4) player.PreparePostNight(yard);
         CreateEquipment();
         // Runtime-only profile; the scene's night lighting and surveillance profile stay intact.
         dawn = new GameObject("Предрассветная экспозиция").AddComponent<Volume>();
@@ -134,8 +136,117 @@ public sealed class ParkPostNight : MonoBehaviour
         indicator.SetPropertyBlock(properties);
     }
 
+    private Transform hunter, lion;
+    private List<int>[] routes;
+    private int birdPost, lionPost, lastPlayerPost, turn;
+
+    private int Distance(int from, int goal, int blockedA = -1, int blockedB = -1)
+    {
+        var queue = new Queue<int>();
+        var distances = new int[routes.Length];
+        System.Array.Fill(distances, -1);
+        distances[from] = 0;
+        queue.Enqueue(from);
+        while (queue.Count > 0)
+        {
+            int node = queue.Dequeue();
+            if (node == goal) return distances[node];
+            foreach (int next in routes[node])
+            {
+                if (next == blockedA || next == blockedB || distances[next] >= 0) continue;
+                distances[next] = distances[node] + 1;
+                queue.Enqueue(next);
+            }
+        }
+        return routes.Length;
+    }
+
+    private void StartPatrol()
+    {
+        routes = player.PostConnections();
+        birdPost = Random.value < .5f ? 8 : 11;
+        lionPost = player.CircusPost;
+        lastPlayerPost = yard;
+        turn = 0;
+        if (!hunter) hunter = player.CreateMascot(ParkMascot.Falcon);
+        if (!lion) lion = player.CreateMascot(ParkMascot.Terry);
+        foreach (Transform part in hunter) part.gameObject.layer = ParkMascots.SurveillanceLayer;
+        PlacePatrol();
+    }
+
+    private void PlacePatrol()
+    {
+        player.PlaceMascot(hunter, birdPost, ParkMascot.Falcon);
+        hunter.position += Vector3.up * 2.2f;
+        player.PlaceMascot(lion, lionPost, ParkMascot.Terry);
+    }
+
+    public bool TryTravel(int destination)
+    {
+        if (!CanTravel) return false;
+        if (CurrentStep != Step.ReturnToEntrance) return true;
+        if (!hunter) StartPatrol();
+        if (destination != birdPost && destination != lionPost) return true;
+        StartCoroutine(CaughtOnRoute(destination == birdPost ? "Савелий" : "Терри"));
+        return false;
+    }
+
+    public void OnSafeArrival(int destination)
+    {
+        if (CurrentStep != Step.ReturnToEntrance || !hunter || destination == 0) return;
+        // A defender may hold a junction instead of being forced to follow the player.
+        int openDistance = Distance(destination, 0, birdPost, lionPost);
+        int gateDistance = Distance(destination, 0);
+        int bestBird = birdPost, bestLion = lionPost;
+        float best = float.NegativeInfinity;
+        foreach (int bird in MovesOrHold(birdPost))
+        foreach (int cat in MovesOrHold(lionPost))
+        {
+            if (bird == cat || bird == destination || cat == destination || bird == 0 || cat == 0) continue;
+            int detour = Distance(destination, 0, bird, cat);
+            if (detour >= routes.Length || (turn >= 2 && detour > openDistance)) continue;
+            int birdToGate = Distance(bird, 0), catToGate = Distance(cat, 0);
+            bool blocksNext = routes[destination].Contains(bird) && birdToGate < gateDistance;
+            float score = 5 * detour + (blocksNext ? 8 : 0)
+                - 2 * birdToGate - 4 * catToGate + Mathf.Min(3, Distance(cat, bird))
+                - (bird == lastPlayerPost ? 5 : 0) - (cat == lastPlayerPost ? 5 : 0)
+                + Random.value * .5f;
+            if (score <= best) continue;
+            best = score;
+            bestBird = bird;
+            bestLion = cat;
+        }
+        birdPost = bestBird;
+        lionPost = bestLion;
+        lastPlayerPost = destination;
+        turn++;
+        PlacePatrol();
+    }
+
+    private IEnumerable<int> MovesOrHold(int post)
+    {
+        yield return post;
+        foreach (int next in routes[post]) yield return next;
+    }
+
+    private IEnumerator CaughtOnRoute(string attacker)
+    {
+        Busy = true;
+        shotCaption = attacker + " перехватил тебя. Ещё одна попытка от хоздвора.";
+        shotStarted = Time.unscaledTime;
+        shotDuration = 2f;
+        yield return new WaitForSecondsRealtime(shotDuration);
+        player.PreparePostNight(yard);
+        StartPatrol();
+        Busy = false;
+    }
+
     private void Update()
     {
+        if (Active && !Busy && CurrentStep == Step.ReturnToEntrance && !hunter)
+        {
+            StartPatrol();
+        }
         if (!Active || Busy || player.IsRunning) return;
         if (CurrentStep == Step.ReachCamera && player.CurrentPost == yard)
         {
@@ -199,6 +310,8 @@ public sealed class ParkPostNight : MonoBehaviour
     {
         if (!Active || Busy || CurrentStep != Step.ReturnToEntrance || player.CurrentPost != 0 ||
             player.IsRunning || player.TabletOpen || player.MapOpen) return;
+        if (hunter) hunter.gameObject.SetActive(false);
+        if (lion) lion.gameObject.SetActive(false);
         StartCoroutine(ExitShot());
     }
 
@@ -240,6 +353,8 @@ public sealed class ParkPostNight : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (hunter) Destroy(hunter.gameObject);
+        if (lion) Destroy(lion.gameObject);
         if (device) Destroy(device.gameObject);
         if (dawn)
         {
@@ -250,7 +365,7 @@ public sealed class ParkPostNight : MonoBehaviour
 
     public void DrawOverlay()
     {
-        if (!Active || Finished) return;
+        if (!Active || Finished || player.TabletOpen) return;
         if (heading == null)
         {
             heading = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, wordWrap = true };
@@ -264,7 +379,7 @@ public sealed class ParkPostNight : MonoBehaviour
         float scale = Mathf.Min(Screen.width / 1150f, Screen.height / 650f);
         GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
         float width = Screen.width / scale, height = Screen.height / scale;
-        float top = player.TabletOpen ? height - 194 : 16;
+        const float top = 16f;
         Fill(new Rect(16, top, 560, 126), Panel);
         Fill(new Rect(16, top, 4, 126), Accent);
         GUI.Label(new Rect(32, top + 9, 520, 24), "ПОСЛЕ ПЕРВОЙ НОЧИ · 06:00 · ПРОГРЕСС СОХРАНЯЕТСЯ", caption);
@@ -273,7 +388,7 @@ public sealed class ParkPostNight : MonoBehaviour
             CurrentStep == Step.TuneTransmitter ? "Настроить передатчик" :
             CurrentStep == Step.ConnectPower ? "Подключить питание камеры" : "Добраться до хозяйственного двора";
         GUI.Label(new Rect(32, top + 36, 520, 36), title, heading);
-        string hint = CurrentStep == Step.ReturnToEntrance ? "Сигнал устойчив. Можно уходить из парка." :
+        string hint = CurrentStep == Step.ReturnToEntrance ? "Проверь камеры: Савелий перехватывает путь к воротам, Терри обходит сбоку. После перехода проверь обоих снова." :
             CurrentStep == Step.VerifyFeed ? "Открой камеры и наблюдай канал 13 в течение 2 секунд." :
             CurrentStep == Step.ReachCamera ? "Карту открывает M. Моя последняя камера так и осталась без связи." :
             player.CurrentPost != yard ? "Передатчик у хозяйственного двора. Открой карту [M]." :

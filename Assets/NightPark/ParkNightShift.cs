@@ -161,7 +161,7 @@ public sealed class ParkNightShift : MonoBehaviour
     public bool TryDepart(int next)
     {
         if (records) return records.TryTravel(next);
-        if (IsPostNight) return postNight.CanTravel;
+        if (IsPostNight) return postNight.TryTravel(next);
         if (briefing || completed || !rules.CanDepart(NightTime)) return false;
         if (CheckEntry(next)) return false;
         rules.Depart();
@@ -170,6 +170,11 @@ public sealed class ParkNightShift : MonoBehaviour
 
     public bool CheckEntry(int room)
     {
+        if (IsPostNight)
+        {
+            postNight.OnSafeArrival(room);
+            return false;
+        }
         if (IsPostNight || briefing || completed) return false;
         var occupant = rules.Occupant(room);
         if (!occupant.HasValue) return false;

@@ -75,6 +75,17 @@ public sealed class ParkRunController : MonoBehaviour
     public bool MapOpen => mapOpen;
     public int ObjectivePost { get; set; } = -1;
     public int CameraCount => posts.Length;
+    public List<int>[] PostConnections()
+    {
+        var graph = new List<int>[posts.Length];
+        for (int i = 0; i < graph.Length; i++) graph[i] = new List<int>();
+        foreach (var route in passages)
+        {
+            graph[route.first].Add(route.second);
+            graph[route.second].Add(route.first);
+        }
+        return graph;
+    }
     public int YardPost => Array.FindIndex(posts, p => p.Name == "Мусорка");
     internal int StationPost => Array.FindIndex(posts, p => p.Name == "Станция для паровоза");
     public Transform PostSeat(int index) => posts[index].seat;
