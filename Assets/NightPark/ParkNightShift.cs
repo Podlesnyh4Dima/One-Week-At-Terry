@@ -1058,9 +1058,9 @@ public sealed class ParkNightShift : MonoBehaviour
             SceneManager.LoadSceneAsync(ParkProgress.TerryScene);
             return;
         }
-        if (day == 7 && ParkProgress.PendingFinale)
+        if (day == 7)
         {
-            SceneManager.LoadSceneAsync(ParkProgress.FinalScene);
+            SceneManager.LoadSceneAsync(ParkProgress.PendingFinale ? ParkProgress.FinalScene : FinalWorkshop.ScenePath);
             return;
         }
         Terry.MiniGames.MiniGameModule.LoadAfterDay(day, () =>

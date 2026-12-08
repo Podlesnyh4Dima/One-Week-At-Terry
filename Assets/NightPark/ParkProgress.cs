@@ -24,7 +24,7 @@ public static class ParkProgress
     public static bool PendingEdit => PendingWalk == 4 && PlayerPrefs.GetInt(FinishedPostNightKey) != 4;
     public static bool PendingHome => PendingWalk == 5 && PlayerPrefs.GetInt(FinishedPostNightKey) != 5;
     public static bool PendingTerry => PendingWalk == 6 && PlayerPrefs.GetInt(FinishedPostNightKey) != 6;
-    public static bool PendingFinale => PendingWalk == 7;
+    public static bool PendingFinale => PendingWalk == 7 && PlayerPrefs.GetInt(FinishedPostNightKey) != 7;
     public static int RecordsCollected => PlayerPrefs.GetInt(RecordsKey, 0);
 
     // Recognise saves created before the main menu was introduced.

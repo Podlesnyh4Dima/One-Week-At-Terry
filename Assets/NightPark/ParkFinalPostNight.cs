@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 [RequireComponent(typeof(CharacterController))]
 public sealed class ParkFinalPostNight : MonoBehaviour
 {
-    private enum Beat { Bath, Peephole, Computer, Door, Finale, Credits }
+    private enum Beat { Bath, Peephole, Computer, Door, Finale }
 
     private const int ArchiveVolumeLayer = 27;
     private const string OpeningLine = "Какой-то странный звук. Наверное показалось";
@@ -95,15 +95,10 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     private void Update()
     {
         if (leaving) return;
-        if (ParkSkipInput.DevelopmentPressed && beat != Beat.Credits)
+        if (ParkSkipInput.DevelopmentPressed)
         {
             StopAllCoroutines();
             Finish();
-            return;
-        }
-        if (beat == Beat.Credits)
-        {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape)) Leave();
             return;
         }
         if (busy)
@@ -374,8 +369,9 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     private void Finish()
     {
         CloseVideo();
-        if (campaign && ParkProgress.PendingFinale) ParkProgress.CompleteWalk(7);
-        beat = Beat.Credits;
+        leaving = true;
+        if (campaign) ParkProgress.CompletePostNight(7);
+        SceneManager.LoadSceneAsync(FinalWorkshop.ScenePath);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
@@ -408,14 +404,6 @@ public sealed class ParkFinalPostNight : MonoBehaviour
         if (leaving) return;
         Rect full = new Rect(0, 0, Screen.width, Screen.height);
         float scale = Mathf.Clamp(Screen.height / 800f, .65f, 1.65f);
-        if (beat == Beat.Credits)
-        {
-            Fill(full, Color.black);
-            Label(new Rect(0, Screen.height * .42f, Screen.width, 56 * scale), "ONE WEEK AT TERRY", 34 * scale, Color.white);
-            if (GUI.Button(new Rect((Screen.width - 236 * scale) / 2, Screen.height * .66f, 236 * scale, 38 * scale),
-                "В главное меню [Enter]")) Leave();
-            return;
-        }
         if (throughPeephole)
         {
             GUI.DrawTexture(full, iris, ScaleMode.StretchToFill);
