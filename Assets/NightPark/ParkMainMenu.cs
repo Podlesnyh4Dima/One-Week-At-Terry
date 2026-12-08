@@ -32,6 +32,11 @@ public sealed class ParkMainMenu : MonoBehaviour
     private const float SecretAttackAt = 1.15f;
     private const float SecretCaptionAt = 2.45f;
     private const float SecretEndAt = 4.7f;
+    private int heldLevelButton = -1;
+    private double nextLevelRepeat;
+    private const string WindyCode = "windy31";
+    private int windyLetters;
+    private Texture2D windyPortrait;
     private bool customSecret;
     private double customSecretStarted;
     private float SecretElapsed => (float)(Time.unscaledTimeAsDouble - customSecretStarted);
@@ -176,12 +181,15 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (Loading) return;
         PlayerPrefs.Save();
         StopPreview();
+        heldLevelButton = -1;
+        windyLetters = 0;
+        windyPortrait = null;
         CurrentPage = page;
         if (page == Page.Home) { selected = 0; ShowMascot(0); }
         else if (page == Page.CustomNight)
         {
             for (int i = 0; i < portraits.Length; i++)
-                if (!portraits[i]) portraits[i] = Resources.Load<Texture2D>("CustomNight/" + Kinds[i]);
+                if (!portraits[i]) portraits[i] = Resources.Load<Texture2D>("TerryParkWalk/" + MiniGamePortraits[i]) ?? Resources.Load<Texture2D>("CustomNight/" + Kinds[i]);
         }
         else if (page == Page.Extra) { extraIndex = 0; ShowMascot(0); }
     }
@@ -273,6 +281,20 @@ public sealed class ParkMainMenu : MonoBehaviour
         float now = Time.unscaledTime;
         if (!Loading) fade = Mathf.MoveTowards(fade, 0, Time.unscaledDeltaTime * 1.8f);
         if (Input.GetKeyDown(KeyCode.Escape) && CurrentPage != Page.Home) OpenPage(Page.Home);
+        if (!Loading && CurrentPage == Page.CustomNight && !windyPortrait)
+        {
+            foreach (char typed in Input.inputString)
+            {
+                char c = char.ToLowerInvariant(typed);
+                windyLetters = c == WindyCode[windyLetters] ? windyLetters + 1 : (c == WindyCode[0] ? 1 : 0);
+                if (windyLetters == WindyCode.Length)
+                {
+                    windyPortrait = Resources.Load<Texture2D>("CustomNight/Windy31");
+                    windyLetters = 0;
+                    break;
+                }
+            }
+        }
         if (!Loading && CurrentPage == Page.Home)
         {
             if (Input.GetKeyDown(KeyCode.DownArrow)) selected = (selected + 1) % 5;
@@ -502,6 +524,33 @@ public sealed class ParkMainMenu : MonoBehaviour
     private readonly int[] levels = { 1, 1, 0, 0, 0, 0, 0 };
     private static readonly int[] SecretLevels = { 8, 5, 4, 9, 4, 9, 20 };
 
+    // Same order as Kinds and the difficulty controls.
+    private static readonly string[] MiniGamePortraits = {
+        "Terry", "Larry", "InnerPark/Umi", "InnerPark/Kesha",
+        "InnerPark/Savely", "InnerPark/Klyk", "RidePark/God"
+    };
+
+    private void DrawMascotPortrait(Rect frame, int index)
+    {
+        Texture2D portrait = windyPortrait ? windyPortrait : portraits[index];
+        if (!portrait) return;
+        float anger = levels[index] / 20f;
+        float phase = Time.unscaledTime * (1.4f + 4f * anger) + index * 1.7f;
+        float breath = Mathf.Sin(phase);
+        float lunge = Mathf.Pow(Mathf.Max(0f, breath), 8f) * anger * anger;
+        float size = frame.width * (.88f + .19f * anger + .19f * lunge);
+        float shift = Mathf.Sin(phase * 2f) * anger * 2.5f;
+        GUI.BeginGroup(frame);
+        Color previous = GUI.color;
+        Color tint = levels[index] == 0 ? new Color(.55f, .55f, .55f) :
+            Color.Lerp(Color.white, new Color(1f, .52f, .45f), anger);
+        GUI.color = previous * tint;
+        GUI.DrawTexture(new Rect((frame.width - size) * .5f + shift,
+            (frame.height - size) * .5f + anger * breath * 2f, size, size), portrait, ScaleMode.ScaleToFit);
+        GUI.color = previous;
+        GUI.EndGroup();
+    }
+
     private void DrawCustomNight()
     {
         GUI.Label(new Rect(72, 85, 540, 55), "CUSTOM NIGHT", panelTitle);
@@ -511,15 +560,44 @@ public sealed class ParkMainMenu : MonoBehaviour
             float x = 76 + i % 4 * 246;
             float y = 194 + i / 4 * 147;
             Fill(new Rect(x, y, 232, 133), new Color(.035f, .065f, .08f, .95f));
-            GUI.DrawTexture(new Rect(x + 5, y + 11, 104, 104), portraits[i], ScaleMode.ScaleToFit);
+            DrawMascotPortrait(new Rect(x + 5, y + 11, 104, 104), i);
             GUI.Label(new Rect(x + 114, y + 14, 116, 35), Names[i], body);
             GUI.Label(new Rect(x + 118, y + 53, 105, 34), levels[i] + " / 20", small);
-            if (Row(new Rect(x + 111, y + 85, 51, 36), "−", levels[i] > 0)) levels[i]--;
-            if (Row(new Rect(x + 171, y + 85, 51, 36), "+", levels[i] < 20)) levels[i]++;
-
+            DrawLevelButton(new Rect(x + 111, y + 85, 51, 36), i, -1);
+            DrawLevelButton(new Rect(x + 171, y + 85, 51, 36), i, 1);
         }
         if (Row(new Rect(72, 524, 340, 44), "Начать ночь")) BeginCustomNight();
         if (Row(new Rect(435, 524, 355, 44), "‹  Главное меню")) OpenPage(Page.Home);
+    }
+
+    private void DrawLevelButton(Rect rect, int index, int step)
+    {
+        int id = index * 2 + (step > 0 ? 1 : 0);
+        Event ev = Event.current;
+        bool inside = rect.Contains(ev.mousePosition);
+        bool available = !Loading && levels[index] + step >= 0 && levels[index] + step <= 20;
+        double now = Time.unscaledTimeAsDouble;
+        if (heldLevelButton == id && (!inside || !available || ev.rawType == EventType.MouseUp))
+            heldLevelButton = -1;
+
+        if (available && inside && ev.type == EventType.MouseDown && ev.button == 0)
+        {
+            heldLevelButton = id;
+            levels[index] += step;
+            nextLevelRepeat = now + .35;
+            ev.Use();
+        }
+        else if (heldLevelButton == id && ev.type == EventType.Repaint && now >= nextLevelRepeat)
+        {
+            levels[index] += step;
+            nextLevelRepeat = now + .1;
+        }
+        Row(rect, step > 0 ? "+" : "−", available);
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) heldLevelButton = -1;
     }
 
     private void BeginCustomNight()
@@ -539,7 +617,9 @@ public sealed class ParkMainMenu : MonoBehaviour
         }
 
         Loading = true;
-        ParkNightShift.StartCustomNight(ParkAnimatronicSettings.Profile.FromLevels(levels));
+        var profile = ParkAnimatronicSettings.Profile.FromLevels(levels);
+        profile.windyPortraits = windyPortrait != null;
+        ParkNightShift.StartCustomNight(profile);
     }
 
     private void UpdateCustomSecret()
@@ -653,6 +733,7 @@ public sealed class ParkMainMenu : MonoBehaviour
 
     private void OnDisable()
     {
+        heldLevelButton = -1;
         StopPreview();
         PlayerPrefs.Save();
     }

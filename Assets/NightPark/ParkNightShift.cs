@@ -79,9 +79,43 @@ public sealed class ParkNightShift : MonoBehaviour
     private Transform terry, larry, umi, kesha;
     private readonly System.Collections.Generic.Dictionary<ParkMascot, Transform> waiting = new();
 
+    private Material windyMaterial;
+
+    private Transform CreateNightMascot(ParkMascot kind, bool closeUp = false)
+    {
+        if (custom == null || !custom.windyPortraits) return player.CreateMascot(kind);
+        if (!windyMaterial)
+        {
+            windyMaterial = new Material(player.MascotMaterial);
+            windyMaterial.SetTexture("_BaseColorMap", Resources.Load<Texture2D>("CustomNight/Windy31"));
+            windyMaterial.SetColor("_BaseColor", Color.white);
+            windyMaterial.SetFloat("_DoubleSidedEnable", 1f);
+            windyMaterial.SetFloat("_AlphaCutoff", .45f);
+            UnityEngine.Rendering.HighDefinition.HDMaterial.SetAlphaClipping(windyMaterial, true);
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(windyMaterial);
+        }
+        var root = new GameObject("Windy31 " + kind).transform;
+        for (int i = 0; i < (closeUp ? 1 : 2); i++)
+        {
+            var card = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            card.name = i == 0 ? (kind == ParkMascot.Terry ? "Морда" : "Голова") : "Профиль";
+            card.transform.SetParent(root, false);
+            card.transform.localPosition = Vector3.up * .86f;
+            card.transform.localScale = new Vector3(1.86f, 1.72f, 1f);
+            card.transform.localRotation = Quaternion.Euler(0, i == 0 ? 180 : 90, 0);
+            var col = card.GetComponent<Collider>();
+            col.enabled = false;
+            Destroy(col);
+            card.GetComponent<Renderer>().sharedMaterial = windyMaterial;
+            if (kind == ParkMascot.Kesha || kind == ParkMascot.Terry)
+                card.layer = ParkMascots.SurveillanceLayer;
+        }
+        return root;
+    }
+
     private void PlaceWaitingMascot(ParkMascot kind, float height = 0f)
     {
-        Transform actor = player.CreateMascot(kind);
+        Transform actor = CreateNightMascot(kind);
         player.PlaceMascot(actor, rules.StartingPost(kind), kind);
         actor.position += Vector3.up * height;
         waiting.Add(kind, actor);
@@ -248,16 +282,16 @@ public sealed class ParkNightShift : MonoBehaviour
         rules = player.CreateNight(Number, custom);
         installed.Add(player.CurrentPost);
         installed.Add(player.CircusPost);
-        if (rules.Settings.terry) terry = player.CreateMascot(ParkMascot.Terry);
-        if (rules.Settings.larry) larry = player.CreateMascot(ParkMascot.Larry);
+        if (rules.Settings.terry) terry = CreateNightMascot(ParkMascot.Terry);
+        if (rules.Settings.larry) larry = CreateNightMascot(ParkMascot.Larry);
         if (rules.Settings.umi)
         {
-            umi = player.CreateMascot(ParkMascot.Umi);
+            umi = CreateNightMascot(ParkMascot.Umi);
             umi.gameObject.SetActive(false);
         }
         if (rules.Settings.kesha)
         {
-            kesha = player.CreateMascot(ParkMascot.Kesha);
+            kesha = CreateNightMascot(ParkMascot.Kesha);
             kesha.gameObject.SetActive(false);
         }
         PreparePlayerSounds();
@@ -295,13 +329,13 @@ public sealed class ParkNightShift : MonoBehaviour
         clank = CreateCue(ParkMascot.Larry);
         if (rules.Settings.HasVisitors)
         {
-            falcon = player.CreateMascot(ParkMascot.Falcon);
-            wolf = player.CreateMascot(ParkMascot.Wolf);
+            falcon = CreateNightMascot(ParkMascot.Falcon);
+            wolf = CreateNightMascot(ParkMascot.Wolf);
             falcon.gameObject.SetActive(false);
             wolf.gameObject.SetActive(false);
             if (rules.Settings.elephant)
             {
-                elephant = player.CreateMascot(ParkMascot.Elephant);
+                elephant = CreateNightMascot(ParkMascot.Elephant);
                 elephant.gameObject.SetActive(false);
                 trumpet = CreateCue(ParkMascot.Elephant);
             }
@@ -724,6 +758,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (windyMaterial) Destroy(windyMaterial);
         easterEggs?.Dispose();
         postEasterEggs?.Clear();
         terry0511?.Dispose();
@@ -964,7 +999,7 @@ public sealed class ParkNightShift : MonoBehaviour
         if (caught)
         {
             killer = collision ?? Attacker();
-            scare = new ParkScareView(player, killer);
+            scare = new ParkScareView(CreateNightMascot(killer, true), killer);
         }
         completed = true;
         missedInstallations = !caught && !debugSkip && Number == 1 && installed.Count < player.CameraCount;

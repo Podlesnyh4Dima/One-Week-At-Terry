@@ -80,6 +80,23 @@ public sealed class FirstNightRules
         Larry = Settings.larry ? den : -1;
     }
 
+    private bool PassesMovementRoll(ParkMascot kind, double time, ref double nextAttempt)
+    {
+        if (time < nextAttempt) return false;
+        int index = (int)kind;
+        int level = Settings.activity != null && index < Settings.activity.Length ? Settings.activity[index] : 10;
+        nextAttempt = time + (kind == ParkMascot.Terry ? 4 : 5);
+        int roll = random.Next(1, 21);
+        bool passed = roll <= level;
+#if UNITY_EDITOR
+        UnityEngine.Debug.Log($"[D20] {time:0.00}s {kind}: {roll} / AI {level} → {(passed ? "успех" : "пропуск")}");
+#endif
+        return passed;
+    }
+
+    private static ParkMascot VisitorKind(Visitor visitor) =>
+        visitor == Visitor.Wolf ? ParkMascot.Wolf : visitor == Visitor.Falcon ? ParkMascot.Falcon : ParkMascot.Elephant;
+
     private int NextToward(int start, int goal)
     {
         var queue = new Queue<int>();
@@ -148,6 +165,7 @@ public sealed class FirstNightRules
             nextTerry = Math.Max(nextTerry, time + 6);
         }
         if (time < nextUmi || running || Terry == room || AttackAt >= 0) return;
+        if (!PassesMovementRoll(ParkMascot.Umi, time, ref nextUmi)) return;
         if (Umi < 0)
         {
             Umi = restaurant;
@@ -179,7 +197,7 @@ public sealed class FirstNightRules
                     channel == room && CanRepair(channel);
                 if (!IsBroken(channel) || repairableHere) channels.Add(channel);
             }
-            if (channels.Count == 0) return;
+            if (channels.Count == 0 || !PassesMovementRoll(ParkMascot.Kesha, time, ref nextKesha)) return;
             if (Settings.avoidViewedCamera && channels.Count > 1) channels.Remove(feed);
             Kesha = channels[random.Next(channels.Count)];
             searchDeadline = KeshaDeadline = time + Settings.searchSeconds;
@@ -253,7 +271,7 @@ public sealed class FirstNightRules
 
     private void AdvanceApproach(double time, int room, bool running)
     {
-        if (time < nextApproachStep) return;
+        if (!PassesMovementRoll(VisitorKind(Approaching), time, ref nextApproachStep)) return;
         int previous = ApproachRoom;
         if (previous != approachTarget) ApproachRoom = NextToward(previous, approachTarget);
         nextApproachStep = time + Settings.approachStep;
@@ -291,8 +309,9 @@ public sealed class FirstNightRules
         {
             if (time < nextVisit || running || Terry == room || AttackAt >= 0 || Kesha >= 0 || Umi >= 0) return;
             Visitor next = visitors[visits % visitors.Count];
-            StartApproach(next, room, time);
             visits++;
+            if (!PassesMovementRoll(VisitorKind(next), time, ref nextVisit)) return;
+            StartApproach(next, room, time);
             return;
         }
         if (Intruder == Visitor.Elephant && Response == ElephantResponse.Hide)
@@ -322,7 +341,7 @@ public sealed class FirstNightRules
     public void Tick(double time, int room, bool running, bool canRepair, bool hidden = false, int feed = -1, bool peekingFromCover = false)
     {
         if (Caught) return;
-        if (Settings.terry && time >= Settings.terryStart) terryAwake = true;
+
         if (!running && AttackAt >= 0 && time >= AttackAt) { Caught = true; return; }
         if (running) Depart();
         if (visitors.Count > 0) TickVisit(time, room, running, hidden);
@@ -331,9 +350,10 @@ public sealed class FirstNightRules
         if (Caught) return;
         if (Approaching == Visitor.None && Intruder == Visitor.None && Settings.umi && Kesha < 0) TickUmi(time, room, running, hidden || peekingFromCover);
         if (Caught) return;
-        if (Approaching == Visitor.None && Intruder == Visitor.None && !running && Kesha < 0 && Umi < 0 && Settings.terry && Terry != room && time >= nextTerry)
+        if (Approaching == Visitor.None && Intruder == Visitor.None && !running && Kesha < 0 && Umi < 0 && Settings.terry && (!terryAwake || Terry != room) && PassesMovementRoll(ParkMascot.Terry, time, ref nextTerry))
         {
-            Terry = NextToward(Terry, room);
+            terryAwake = true;
+            if (Terry != room) Terry = NextToward(Terry, room);
             nextTerry = time + random.Next(Settings.terryStepMin, Math.Max(Settings.terryStepMin, Settings.terryStepMax) + 1);
         }
         if (Approaching == Visitor.None && Intruder == Visitor.None && !running && terryAwake && Terry == room && AttackAt < 0) AttackAt = time + Settings.terryReaction;
@@ -346,7 +366,7 @@ public sealed class FirstNightRules
         }
         if (!canRepair || room != repairRoom || !CanRepair(room)) repairAt = -1;
         if (Repairing && time >= repairAt) { damaged.Remove(room); repairAt = -1; }
-        if (ElephantChannel >= 0 || Kesha >= 0 || !Settings.larry || Failures >= Settings.sabotageLimit || time < nextLarry) return;
+        if (ElephantChannel >= 0 || Kesha >= 0 || !Settings.larry || Failures >= Settings.sabotageLimit || !PassesMovementRoll(ParkMascot.Larry, time, ref nextLarry)) return;
         var choices = exits[Larry].FindAll(n => !damaged.Contains(n));
         if (Settings.targetViewedCamera && choices.Contains(feed)) Larry = feed;
         else if (choices.Count > 0) Larry = choices[random.Next(choices.Count)];
