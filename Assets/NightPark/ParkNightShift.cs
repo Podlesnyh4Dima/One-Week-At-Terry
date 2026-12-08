@@ -6,6 +6,7 @@ using UnityEngine.Rendering.HighDefinition;
 [RequireComponent(typeof(ParkRunController))]
 public sealed class ParkNightShift : MonoBehaviour
 {
+    [SerializeField] private Texture2D terry0511Portrait;
     private const int LastNight = 7;
     private Transform falcon, wolf, elephant;
     private AudioSource landmark;
@@ -49,6 +50,8 @@ public sealed class ParkNightShift : MonoBehaviour
     private ParkRunController player;
     private ParkCameraAnomalies cameraAnomalies;
     private ParkNightEasterEggs easterEggs;
+    private ParkPostEasterEggs postEasterEggs;
+    private ParkTerry0511 terry0511;
     private readonly System.Collections.Generic.HashSet<int> seenAnomalies = new();
     private int anomalyChannel = -1;
     private double anomalyWatchStarted;
@@ -94,22 +97,43 @@ public sealed class ParkNightShift : MonoBehaviour
     private ParkPostNight postNight;
     private ParkRecordsPostNight records;
     public bool IsPostNight => records || (postNight && postNight.Active);
-    private bool EasterEggsAvailable => easterEggs != null && !briefing && !completed && !IsPostNight &&
-        NightTime >= 20 && NightTime < Duration && !rules.Caught && rules.Intruder == FirstNightRules.Visitor.None &&
+    private bool EasterEggsSafe => easterEggs != null && !briefing && !completed && !IsPostNight &&
+        NightTime < Duration && !rules.Caught && rules.Intruder == FirstNightRules.Visitor.None &&
         rules.Approaching == FirstNightRules.Visitor.None && rules.AttackAt < 0 && rules.UmiAttackAt < 0 &&
         rules.Kesha < 0;
 
     internal void OnCameraSelected(int channel)
     {
         easterEggs?.HideFlashlight();
-        if (!EasterEggsAvailable || channel < 0) return;
+        if (channel < 0 || !EasterEggsSafe) return;
+        double now = Time.unscaledTimeAsDouble;
+        bool allowRandom = now - startTime >= 20d;
+        if (terry0511?.TryShowForced(channel, now) == true ||
+            (allowRandom && terry0511?.TryAppear(channel, now) == true))
+        {
+            ClearCameraEffectsForTerry0511();
+            return;
+        }
+        if (!allowRandom) return;
         if (channel == player.CircusPost)
-            easterEggs.TryShowCircus(player.PostCamera(channel), Time.unscaledTimeAsDouble);
+            easterEggs.TryShowCircus(player.PostCamera(channel), now);
         else if (channel == player.StationPost && !rules.Occupant(channel).HasValue)
-            easterEggs.TryShowStation(player.PostCamera(channel), Time.unscaledTimeAsDouble);
+            easterEggs.TryShowStation(player.PostCamera(channel), now);
+        else if (!rules.Occupant(channel).HasValue)
+            easterEggs.TryShowAttraction(channel + 1, player.PostCamera(channel), now);
     }
 
-    internal void OnCameraClosed() => easterEggs?.HideCameraEffect();
+    private void ClearCameraEffectsForTerry0511()
+    {
+        easterEggs?.HideCameraEffect();
+        cameraAnomalies?.Clear();
+    }
+
+    internal void OnCameraClosed()
+    {
+        easterEggs?.HideCameraEffect();
+        terry0511?.Hide();
+    }
     public bool IsChannelAvailable(int index) => records || (index != GetComponent<ParkRunController>().YardPost ?
         (Number != 1 || IsPostNight || installed.Contains(index)) :
         (IsPostNight ? postNight.SignalConnected : Number > 1 && ParkPostNight.CameraConnected));
@@ -311,7 +335,12 @@ public sealed class ParkNightShift : MonoBehaviour
         beam.innerSpotAngle = 28f;
         beam.shadows = LightShadows.Soft;
         beam.enabled = false;
-        if (Number > 1) easterEggs = new ParkNightEasterEggs(transform, player.MascotMaterial);
+        if (Number > 1)
+        {
+            easterEggs = new ParkNightEasterEggs(transform, player.MascotMaterial);
+            postEasterEggs = new ParkPostEasterEggs(player);
+            if (terry0511Portrait) terry0511 = new ParkTerry0511(player, terry0511Portrait);
+        }
         if (Number == 1 && ParkPostNight.HasUnfinishedSegment) BeginPostNight();
         else if (!IsCustom && Briefings[Number - 1] != null)
         {
@@ -696,6 +725,8 @@ public sealed class ParkNightShift : MonoBehaviour
     private void OnDestroy()
     {
         easterEggs?.Dispose();
+        postEasterEggs?.Clear();
+        terry0511?.Dispose();
         foreach (var clip in new[] { railTap, wheelCreak, leftStep, rightStep, unfold, tabletOn, tabletOff, channelChange, flashOn, flashOff, dawn, defeat, nightHum, metalCreak, distantImpact, cableMoan })
             if (clip) Destroy(clip);
         if (footsteps) Destroy(footsteps);
@@ -710,6 +741,11 @@ public sealed class ParkNightShift : MonoBehaviour
     private void Update()
     {
         if (records) return;
+        if (terry0511?.Revealing == true)
+        {
+            terry0511.TickReveal(Time.unscaledTimeAsDouble);
+            return;
+        }
         if (dawnView != null && dawnView.Tick() && dawn) effects.PlayOneShot(dawn, .52f);
         if (scare != null)
         {
@@ -791,11 +827,31 @@ public sealed class ParkNightShift : MonoBehaviour
             return;
         }
 
-        if (cameraAnomalies != null) UpdateCameraAnomaly(elapsed);
-        bool easterEggsAvailable = EasterEggsAvailable;
-        bool flashlightView = !player.TabletOpen && !player.MapOpen && !player.UsingCover && !player.IsRunning;
+        bool easterEggsSafe = EasterEggsSafe;
+        if (terry0511?.Observe(easterEggsSafe ? player.ViewedChannel : -1, now) == true)
+        {
+            player.enabled = false;
+            beam.enabled = false;
+            background.Stop();
+            landmark.Stop();
+            if (warning) warning.Stop();
+            encounterAudio.Stop();
+            effects.Stop();
+            var terryScare = Resources.Load<AudioClip>("Terry0511Scare");
+            if (terryScare) effects.PlayOneShot(terryScare, .65f);
+            return;
+        }
+        if (cameraAnomalies != null && terry0511?.Visible != true) UpdateCameraAnomaly(elapsed);
+        bool easterEggsAvailable = easterEggsSafe && elapsed >= 20;
+        bool postView = !player.TabletOpen && !player.MapOpen && !player.UsingCover && !player.IsRunning;
+        bool postSafe = easterEggsSafe && postView && !rules.Occupant(player.CurrentPost).HasValue;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        HandleEasterEggShortcut(now, easterEggsSafe, postSafe, Input.GetKeyDown(KeyCode.Semicolon),
+            Input.GetKey(KeyCode.Semicolon), Input.GetKeyUp(KeyCode.Semicolon));
+#endif
+        postEasterEggs?.Tick(now, postSafe, player.TabletOpen, easterEggsAvailable);
         if (easterEggs != null)
-            easterEggs.Tick(now, easterEggsAvailable && flashlightView && !beam.enabled,
+            easterEggs.Tick(now, easterEggsAvailable && postView && !beam.enabled,
                 easterEggsAvailable && player.ViewedChannel >= 0 &&
                 (player.ViewedChannel == player.CircusPost || !rules.Occupant(player.ViewedChannel).HasValue));
         UpdateBackground(elapsed);
@@ -811,7 +867,7 @@ public sealed class ParkNightShift : MonoBehaviour
             charges--;
             flashEnds = now + FlashDuration;
         }
-        if (easterEggsAvailable && flashlightView && beam.enabled && now >= flashEnds)
+        if (easterEggsAvailable && postView && beam.enabled && now >= flashEnds)
             easterEggs.TryShowFlashlight(beam, now);
         SetFlashlight(now < flashEnds);
         if (beam.enabled && rules.Intruder != FirstNightRules.Visitor.None && player.CanRepairHere)
@@ -828,6 +884,29 @@ public sealed class ParkNightShift : MonoBehaviour
             }
         }
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private const double Terry0511HoldSeconds = .65;
+    private double semicolonPressedAt = -1d;
+
+    private void HandleEasterEggShortcut(double now, bool easterEggsSafe, bool postSafe,
+        bool pressed, bool held, bool released)
+    {
+        if (pressed) semicolonPressedAt = now;
+        if (semicolonPressedAt < 0d) return;
+        if ((held || released) && now - semicolonPressedAt >= Terry0511HoldSeconds)
+        {
+            semicolonPressedAt = -1d;
+            if (!easterEggsSafe || terry0511 == null) return;
+            terry0511.ForceRandomCamera(this);
+            if (terry0511.TryShowForced(player.ViewedChannel, now)) ClearCameraEffectsForTerry0511();
+            return;
+        }
+        if (held) return;
+        semicolonPressedAt = -1d;
+        if (released && postSafe) postEasterEggs?.PreviewCurrentPost(now);
+    }
+#endif
 
     private void UpdateCameraAnomaly(double elapsed)
     {
@@ -874,6 +953,8 @@ public sealed class ParkNightShift : MonoBehaviour
     {
         cameraAnomalies?.Clear();
         easterEggs?.Clear();
+        postEasterEggs?.Clear();
+        terry0511?.Hide();
         background.Stop();
         landmark.Stop();
         if (warning) warning.Stop();
@@ -944,6 +1025,7 @@ public sealed class ParkNightShift : MonoBehaviour
     {
         if (loading) return;
         loading = true;
+        CloseDawnView();
         ResumeWalk(ParkProgress.PendingWalk);
     }
 
@@ -992,6 +1074,7 @@ public sealed class ParkNightShift : MonoBehaviour
     {
         if (loading) return;
         loading = true;
+        CloseDawnView();
         nextNight = number;
         SceneManager.LoadSceneAsync(gameObject.scene.path);
     }
@@ -1000,6 +1083,8 @@ public sealed class ParkNightShift : MonoBehaviour
     {
         cameraAnomalies?.Clear();
         easterEggs?.Clear();
+        postEasterEggs?.Clear();
+        terry0511?.Hide();
         ClearScare();
         CloseDawnView();
         deathScreen?.Dispose();
@@ -1041,6 +1126,11 @@ public sealed class ParkNightShift : MonoBehaviour
 
     private void OnGUI()
     {
+        if (terry0511?.Revealing == true)
+        {
+            terry0511.DrawReveal();
+            return;
+        }
         if (IsPostNight)
         {
             if (!player.enabled) DrawPostNightOverlay();

@@ -92249,6 +92249,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ba0de2f82eed40f0bc3fd2e176e1a1f6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  terry0511Portrait: {fileID: 2800000, guid: b2137832ac1c90345b3b93b6c6eecf44, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
