@@ -13,6 +13,8 @@ internal sealed class ParkDawnView : IDisposable
     private static readonly int Emission = Shader.PropertyToID("_EmissiveColor");
     private readonly double started = Time.unscaledTimeAsDouble;
     private readonly Camera camera;
+    private readonly Camera playerCamera;
+    private readonly int playerCullingMask;
     private readonly HDAdditionalCameraData cameraData;
     private readonly RenderTexture feed;
     private readonly LayerMask oldVolumeMask;
@@ -35,6 +37,8 @@ internal sealed class ParkDawnView : IDisposable
 
     public ParkDawnView(ParkRunController park, int post, IEnumerable<Transform> actors)
     {
+        playerCamera = park.GetComponent<Camera>();
+        playerCullingMask = playerCamera.cullingMask;
         camera = park.PostCamera(post);
         cameraData = camera.GetComponent<HDAdditionalCameraData>();
         oldVolumeMask = cameraData.volumeLayerMask;
@@ -94,6 +98,8 @@ internal sealed class ParkDawnView : IDisposable
         sky.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
         sun = Directional("Утреннее солнце", new Vector3(19, -112, 0), new Color(1f, .74f, .56f), true);
         fill = Directional("Утренний свет неба", new Vector3(50, 42, 0), new Color(.53f, .71f, 1f), false);
+        // The dawn lights affect the whole scene. Only the surveillance feed shows the park during this shot.
+        playerCamera.cullingMask = 0;
         SetLighting(0);
     }
 
@@ -199,6 +205,7 @@ internal sealed class ParkDawnView : IDisposable
             if (lamp.renderer) lamp.renderer.SetPropertyBlock(lamp.original);
         foreach (var actor in hiddenActors)
             if (actor) actor.SetActive(true);
+        if (playerCamera) playerCamera.cullingMask = playerCullingMask;
         foreach (VolumeComponent component in profile.components) UnityEngine.Object.Destroy(component);
         UnityEngine.Object.Destroy(profile);
         feed.Release();

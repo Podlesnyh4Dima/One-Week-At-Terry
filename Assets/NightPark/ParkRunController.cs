@@ -89,6 +89,7 @@ public sealed class ParkRunController : MonoBehaviour
     public int YardPost => Array.FindIndex(posts, p => p.Name == "Мусорка");
     internal int StationPost => Array.FindIndex(posts, p => p.Name == "Станция для паровоза");
     public Transform PostSeat(int index) => posts[index].seat;
+    internal Transform PostCover(int index) => posts[index].cover;
     public string PostName(int index) => posts[index].Name;
     public Camera PostCamera(int index) => posts[index].surveillance;
     private ParkCameraAnomalies cameraAnomalies;

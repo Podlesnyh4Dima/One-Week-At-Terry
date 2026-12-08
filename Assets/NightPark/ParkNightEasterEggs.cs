@@ -12,6 +12,8 @@ internal sealed class ParkNightEasterEggs
     private readonly Transform owner;
     private readonly Material figureMaterial;
     private readonly System.Random random = new();
+    private readonly System.Collections.Generic.HashSet<int> seenAttractions = new();
+    private ParkAttractionEasterEgg attraction;
     private bool flashlightSeen, stationSeen, circusSeen;
     private Light ghostBeam;
     private double flashlightStarted, cameraEffectStarted;
@@ -87,6 +89,15 @@ internal sealed class ParkNightEasterEggs
         applause.Play();
     }
 
+    internal void TryShowAttraction(int channel, Camera camera, double now)
+    {
+        if (!ParkAttractionEasterEgg.Supports(channel) || !camera || seenAttractions.Contains(channel) ||
+            random.NextDouble() >= .10) return;
+        HideCameraEffect();
+        attraction = new ParkAttractionEasterEgg(channel, camera, figureMaterial, now);
+        seenAttractions.Add(channel);
+    }
+
     private void ShowCameraEffect(Camera camera, GameObject effect, double now)
     {
         HideCameraEffect();
@@ -114,6 +125,8 @@ internal sealed class ParkNightEasterEggs
             }
         }
 
+        if (attraction != null && (!cameraEffectVisible || !attraction.Tick(now)))
+            HideCameraEffect();
         if (!activeCameraEffect) return;
         float cameraElapsed = (float)(now - cameraEffectStarted);
         if (!cameraEffectVisible) HideCameraEffect();
@@ -144,6 +157,8 @@ internal sealed class ParkNightEasterEggs
 
     internal void HideCameraEffect()
     {
+        attraction?.Dispose();
+        attraction = null;
         if (activeCameraEffect) activeCameraEffect.SetActive(false);
         activeCameraEffect = null;
         RestoreCamera();

@@ -9,6 +9,7 @@ public sealed class ParkPerimeter : MonoBehaviour
     private readonly List<CombineInstance> pieces = new();
     private readonly List<Mesh> generated = new();
     private Mesh cube, sphere;
+    internal Transform YardFenceBay { get; private set; }
 
     private void Awake()
     {
@@ -42,6 +43,8 @@ public sealed class ParkPerimeter : MonoBehaviour
         for (int i = 0; i < bays; i++)
         {
             Vector3 foot = start + direction * (length * i);
+            bool yardBay = start.x == 45f && foot.z >= 11f && foot.z < 14f;
+            if (yardBay && pieces.Count > 0) Build("Ограда перед хоздвором", iron);
             Add(cube, foot + Vector3.up * 1.15f, rotation, new Vector3(.13f, 2.3f, .13f));
             Vector3 middle = foot + direction * (length / 2);
             foreach (float height in new[] { .27f, 1.85f })
@@ -49,6 +52,7 @@ public sealed class ParkPerimeter : MonoBehaviour
             for (int bar = 1; bar <= 10; bar++)
                 Add(cube, foot + direction * (length * bar / 11) + Vector3.up * 1.08f,
                     rotation, new Vector3(.045f, 2.05f, .045f));
+            if (yardBay) YardFenceBay = Build("Подвижная секция у хоздвора", iron).transform;
         }
         Add(cube, end + Vector3.up * 1.15f, rotation, new Vector3(.13f, 2.3f, .13f));
         GameObject section = Build("Секция ограды", iron);

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -20,11 +21,20 @@ public sealed class ParkMainMenu : MonoBehaviour
     };
     private string homeCaption = DefaultCaption;
     private bool missingTerry, silentPortrait;
-    private GUIStyle errorSubtitle;
+    private GUIStyle errorSubtitle, secretCaption;
     private Transform mascot;
+    private Transform terryHead;
+    private float nextHeadTwitch, headTwitchStarted = -1f;
+    private float headTwitchDirection;
     private ParkScareView scarePreview;
     private AudioSource previewAudio;
-    private AudioClip previewScream;
+    private AudioClip previewScream, secretStatic, secretSteps;
+    private const float SecretAttackAt = 1.15f;
+    private const float SecretCaptionAt = 2.45f;
+    private const float SecretEndAt = 4.7f;
+    private bool customSecret;
+    private double customSecretStarted;
+    private float SecretElapsed => (float)(Time.unscaledTimeAsDouble - customSecretStarted);
     private Light overhead, rim;
     private GameObject fixture;
     private AudioSource ambience, effects;
@@ -129,6 +139,21 @@ public sealed class ParkMainMenu : MonoBehaviour
         mascot = ParkMascots.Create(Kinds[index], mascotMaterial);
         mascot.position = mascotPosition;
         mascot.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(transform.position - mascotPosition, Vector3.up));
+        terryHead = null;
+        if (CurrentPage == Page.Home && Kinds[index] == ParkMascot.Terry)
+        {
+            var mane = mascot.Find("Грива");
+            terryHead = new GameObject("Поворот головы Терри").transform;
+            terryHead.SetParent(mascot, false);
+            terryHead.localPosition = mane.localPosition + Vector3.down * .42f;
+            for (int i = mascot.childCount - 1; i >= 0; i--)
+            {
+                var part = mascot.GetChild(i);
+                if (part.name is "Грива" or "Морда" or "Глаз") part.SetParent(terryHead, true);
+            }
+            headTwitchStarted = -1f;
+            nextHeadTwitch = Time.unscaledTime + Random.Range(2f, 3f);
+        }
         var parts = mascot.GetComponentsInChildren<Renderer>();
         float bottom = float.PositiveInfinity;
         foreach (var part in parts) bottom = Mathf.Min(bottom, part.bounds.min.y);
@@ -234,6 +259,11 @@ public sealed class ParkMainMenu : MonoBehaviour
     private void Update()
     {
         if (silentPortrait) return;
+        if (customSecret)
+        {
+            UpdateCustomSecret();
+            return;
+        }
         if (scarePreview != null)
         {
             if (!scarePreview.Active || Input.GetKeyDown(KeyCode.Escape)) StopPreview();
@@ -273,6 +303,38 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (CurrentPage == Page.Extra && ParkProgress.CompletedNight < UnlockNight[extraIndex]) visible = false;
         mascot.gameObject.SetActive(visible);
         rim.enabled = !blackout && visible;
+        if (terryHead) UpdateHeadTwitch(now, CurrentPage == Page.Home && !Loading && visible && !blackout);
+    }
+
+    private void UpdateHeadTwitch(float now, bool canTwitch)
+    {
+        if (headTwitchStarted < 0f)
+        {
+            if (!canTwitch || now < nextHeadTwitch) return;
+            headTwitchStarted = now;
+            headTwitchDirection = Random.value < .5f ? -1f : 1f;
+        }
+
+        float elapsed = now - headTwitchStarted;
+        if (!canTwitch || elapsed >= .58f)
+        {
+            terryHead.localRotation = Quaternion.identity;
+            headTwitchStarted = -1f;
+            nextHeadTwitch = now + Random.Range(5f, 9f);
+            return;
+        }
+
+        // Hold each pose for a few frames to give the motion a mechanical snap.
+        Vector3 angles = elapsed switch
+        {
+            < .08f => new Vector3(-7f, 19f, 12f),
+            < .14f => Vector3.zero,
+            < .30f => new Vector3(-10f, 25f, 15f),
+            < .38f => new Vector3(5f, -12f, -8f),
+            < .51f => new Vector3(-6f, 17f, 10f),
+            _ => new Vector3(3f, -7f, -5f)
+        };
+        terryHead.localRotation = Quaternion.Euler(angles.x, angles.y * headTwitchDirection, angles.z * headTwitchDirection);
     }
 
     private void ActivateItem(int index)
@@ -359,6 +421,11 @@ public sealed class ParkMainMenu : MonoBehaviour
     private void OnGUI()
     {
         if (silentPortrait) return;
+        if (customSecret)
+        {
+            DrawCustomSecret();
+            return;
+        }
         if (scarePreview != null)
         {
             scarePreview.Draw(new Rect(0, 0, Screen.width, Screen.height));
@@ -432,6 +499,7 @@ public sealed class ParkMainMenu : MonoBehaviour
 
     private readonly Texture2D[] portraits = new Texture2D[Kinds.Length];
     private readonly int[] levels = { 1, 1, 0, 0, 0, 0, 0 };
+    private static readonly int[] SecretLevels = { 8, 5, 4, 9, 4, 9, 20 };
 
     private void DrawCustomNight()
     {
@@ -449,12 +517,76 @@ public sealed class ParkMainMenu : MonoBehaviour
             if (Row(new Rect(x + 171, y + 85, 51, 36), "+", levels[i] < 20)) levels[i]++;
 
         }
-        if (!Loading && Row(new Rect(72, 524, 340, 44), "Начать ночь"))
-        {
-            Loading = true;
-            ParkNightShift.StartCustomNight(ParkAnimatronicSettings.Profile.FromLevels(levels));
-        }
+        if (Row(new Rect(72, 524, 340, 44), "Начать ночь")) BeginCustomNight();
         if (Row(new Rect(435, 524, 355, 44), "‹  Главное меню")) OpenPage(Page.Home);
+    }
+
+    private void BeginCustomNight()
+    {
+        if (Loading || customSecret || CurrentPage != Page.CustomNight || ParkProgress.CompletedNight < 7) return;
+        if (levels.SequenceEqual(SecretLevels))
+        {
+            customSecret = true;
+            customSecretStarted = Time.unscaledTimeAsDouble;
+            ambience.Pause();
+            effects.Stop();
+            if (!secretStatic) secretStatic = Resources.Load<AudioClip>("DeathScreen/Static");
+            if (!secretSteps) secretSteps = ParkNightShift.CreateCue(ParkMascot.Terry);
+            if (secretStatic) previewAudio.PlayOneShot(secretStatic, .19f);
+            previewAudio.PlayOneShot(secretSteps, .56f);
+            return;
+        }
+
+        Loading = true;
+        ParkNightShift.StartCustomNight(ParkAnimatronicSettings.Profile.FromLevels(levels));
+    }
+
+    private void UpdateCustomSecret()
+    {
+        float elapsed = SecretElapsed;
+        if (elapsed >= SecretEndAt || Input.GetKeyDown(KeyCode.Escape))
+        {
+            StopPreview();
+            return;
+        }
+        if (elapsed < SecretAttackAt) return;
+        if (elapsed >= SecretCaptionAt)
+        {
+            if (scarePreview != null)
+            {
+                scarePreview.Dispose();
+                scarePreview = null;
+                previewAudio.Stop();
+                if (secretStatic) previewAudio.PlayOneShot(secretStatic, .12f);
+            }
+            return;
+        }
+        if (scarePreview == null)
+        {
+            previewAudio.Stop();
+            StartScare(ParkMascot.Terry, .65f);
+        }
+        scarePreview.Animate();
+    }
+
+    private void DrawCustomSecret()
+    {
+        Styles();
+        float elapsed = SecretElapsed;
+        var screen = new Rect(0, 0, Screen.width, Screen.height);
+        Fill(screen, Color.black);
+        if (elapsed < SecretCaptionAt)
+        {
+            scarePreview?.Draw(screen);
+            GUI.DrawTextureWithTexCoords(screen, scanlines, new Rect(0, 0, 1, Screen.height / 4f));
+            float band = Mathf.Repeat(elapsed * .82f, 1f) * screen.height;
+            Fill(new Rect(0, band, screen.width, 3f), new Color(.8f, .15f, .12f, .28f));
+            GUI.Label(new Rect(28, 22, 400, 40), "REC  /  CAM 08", errorSubtitle);
+            return;
+        }
+        secretCaption ??= new GUIStyle(title) { alignment = TextAnchor.MiddleCenter };
+        secretCaption.fontSize = Mathf.Clamp(Mathf.RoundToInt(screen.height * .1f), 30, 108);
+        GUI.Label(screen, "HE DID IT", secretCaption);
     }
 
     private void DrawExtra()
@@ -477,9 +609,14 @@ public sealed class ParkMainMenu : MonoBehaviour
             ParkProgress.CompletedNight < UnlockNight[extraIndex]) return;
         ParkMascot kind = Kinds[extraIndex];
         if (kind == ParkMascot.Larry) return;
+        StartScare(kind, .48f);
+    }
+
+    private void StartScare(ParkMascot kind, float volume)
+    {
         scarePreview = new ParkScareView(ParkMascots.Create(kind, mascotMaterial), kind);
         if (!previewScream) previewScream = Resources.Load<AudioClip>("ParkJumpscare");
-        if (previewScream) previewAudio.PlayOneShot(previewScream, .48f);
+        if (previewScream) previewAudio.PlayOneShot(previewScream, volume);
     }
 
     private void StopPreview()
@@ -487,6 +624,8 @@ public sealed class ParkMainMenu : MonoBehaviour
         scarePreview?.Dispose();
         scarePreview = null;
         if (previewAudio) previewAudio.Stop();
+        if (customSecret && ambience) ambience.UnPause();
+        customSecret = false;
     }
 
     public void SelectExtra(int direction)
@@ -528,5 +667,6 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (scanlines) Destroy(scanlines);
         if (hum) Destroy(hum);
         if (crackle) Destroy(crackle);
+        if (secretSteps) Destroy(secretSteps);
     }
 }
