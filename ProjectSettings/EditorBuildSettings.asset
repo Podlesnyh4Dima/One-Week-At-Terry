@@ -44,6 +44,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/NightPark/FinalPostNight.unity
     guid: 31e6aff9fe25ad94e9f4205c214a9666
+  - enabled: 1
+    path: Assets/MiniGames/Day06ParkWalk.unity
+    guid: a7c5ae5bd11513a4e83f018a4ca76ea9
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 35845fe01580c41289b024647b1d1c53, type: 3}
   m_UseUCBPForAssetBundles: 0

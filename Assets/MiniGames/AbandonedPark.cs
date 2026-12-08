@@ -33,7 +33,7 @@ namespace Terry.MiniGames
         Camera stage;
         Material lightFilter;
 
-        public void StartWalk(Camera camera)
+        public void StartLighting(Camera camera)
         {
             stage = camera;
             lightFilter = new Material(moonlight);
@@ -41,6 +41,11 @@ namespace Terry.MiniGames
             moonlightVolume.targetCamera = stage;
             moonlightVolume.injectionPoint = CustomPassInjectionPoint.AfterPostProcess;
             moonlightVolume.customPasses.Add(new MoonlightPass { name = "Park moonlight", filter = lightFilter });
+        }
+
+        public void StartWalk(Camera camera)
+        {
+            StartLighting(camera);
             feedback = AddSound(.36f);
             ambience = AddSound(.21f);
             rollSound = AddSound(.36f);
@@ -211,7 +216,7 @@ namespace Terry.MiniGames
         void LateUpdate()
         {
             if (!stage) return;
-            if (!Delivering && !Opened && Time.unscaledTime >= nextAmbientAt) PlayAmbient();
+            if (ambience && !Delivering && !Opened && Time.unscaledTime >= nextAmbientAt) PlayAmbient();
             if (Opened) doorHinge.localRotation = Quaternion.RotateTowards(doorHinge.localRotation,
                 Quaternion.Euler(0, 102, 0), 145 * Time.unscaledDeltaTime);
         }
@@ -225,19 +230,22 @@ namespace Terry.MiniGames
             lightFilter.SetVector("_Player", bounds.center);
         }
 
-        public void DrawHints()
+        public void DrawInteractKey(Bounds b)
         {
             caption ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             float unit = Mathf.Min(Screen.width / 1000f, Screen.height / 600f);
-            if (target >= 0 && !Opened && !Delivering)
-            {
-                Bounds b = ObjectAt(target).bounds;
-                Vector3 p = stage.WorldToScreenPoint(new Vector3(b.center.x, b.max.y + .2f, b.center.z));
-                var rect = new Rect(p.x - 16*unit, Screen.height - p.y - 30*unit, 32*unit, 32*unit);
-                GUI.Box(rect, GUIContent.none);
-                caption.fontSize = Mathf.RoundToInt(24*unit);
-                GUI.Label(rect, "E", caption);
-            }
+            Vector3 p = stage.WorldToScreenPoint(new Vector3(b.center.x, b.max.y + .2f, b.center.z));
+            var rect = new Rect(p.x - 16*unit, Screen.height - p.y - 30*unit, 32*unit, 32*unit);
+            GUI.Box(rect, GUIContent.none);
+            caption.fontSize = Mathf.RoundToInt(24*unit);
+            GUI.Label(rect, "E", caption);
+        }
+
+        public void DrawHints()
+        {
+            if (target >= 0 && !Opened && !Delivering) DrawInteractKey(ObjectAt(target).bounds);
+            caption ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            float unit = Mathf.Min(Screen.width / 1000f, Screen.height / 600f);
             if (Time.unscaledTime >= messageUntil) return;
             var bar = new Rect(Screen.width / 2f - 285*unit, Screen.height - 65*unit, 570*unit, 44*unit);
             GUI.Box(bar, GUIContent.none);

@@ -186,8 +186,8 @@ public sealed class ParkTerryPostNight : MonoBehaviour
         leaving = true;
         if (campaign)
         {
-            ParkProgress.CompleteWalk(6);
-            ParkNightShift.StartFromMenu(7);
+            ParkProgress.CompletePostNight(6);
+            ParkNightShift.ResumeWalk(6);
         }
         else ParkNightShift.ReturnToMenu();
     }

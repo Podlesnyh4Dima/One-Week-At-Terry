@@ -327,7 +327,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
         leaving = true;
         if (campaign)
         {
-            ParkProgress.CompleteApartmentPostNight(4);
+            ParkProgress.CompletePostNight(4);
             ParkNightShift.ResumeWalk(4);
         }
         else ParkNightShift.ReturnToMenu();

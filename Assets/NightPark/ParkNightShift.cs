@@ -625,7 +625,7 @@ public sealed class ParkNightShift : MonoBehaviour
         heardFailures = rules.Failures;
     }
 
-    private static AudioClip CreateWarning(bool wolfCall)
+    internal static AudioClip CreateWarning(bool wolfCall)
     {
         const int rate = 22050;
         var samples = new float[rate * 2];

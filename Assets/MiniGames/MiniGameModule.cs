@@ -6,7 +6,7 @@ namespace Terry.MiniGames
 {
     public static class MiniGameModule
     {
-        public static bool HasGame(int day) => day >= 1 && day <= 5;
+        public static bool HasGame(int day) => day >= 1 && day <= 6;
 
         // Campaign play uses the saved scene, including its prefab overrides.
         public static void LoadAfterDay(int day, Action onCompleted)

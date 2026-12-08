@@ -60,12 +60,14 @@ namespace Terry.MiniGames
         int visitedShows;
 
         BirdIncident incident;
+        ServiceShift service;
         AbandonedPark abandoned;
 
         void Start()
         {
             incident = GetComponent<BirdIncident>();
             abandoned = GetComponent<AbandonedPark>();
+            service = GetComponent<ServiceShift>();
             cameraRestY = stageCamera.transform.localPosition.y;
             spawn = child.localPosition;
             childScale = child.localScale;
@@ -103,6 +105,11 @@ namespace Terry.MiniGames
                 return;
             }
             float dt = Time.unscaledDeltaTime;
+            if (service && service.ControlsLocked)
+            {
+                if (service.Advance(dt, Input.anyKeyDown, ref facing)) GoToNextNight();
+                return;
+            }
             if (abandoned && abandoned.Ending != null)
             {
                 if (abandoned.Ending.Advance(dt, Input.anyKeyDown))
@@ -152,6 +159,11 @@ namespace Terry.MiniGames
                 UpdateCrying(dt);
                 return;
             }
+            if (service && service.AtExit(layer, child.position.x, entrance.bounds.center.x))
+            {
+                service.Gather();
+                return;
+            }
             if (AtGate && layer < 2 && Input.GetKeyDown(KeyCode.W))
             {
                 BeginLayerChange(layer + 1);
@@ -172,7 +184,12 @@ namespace Terry.MiniGames
             showingIntro = false;
             backgroundMusic.Play();
             if (incident) incident.StartCrying(showAudio);
-            if (abandoned) abandoned.StartWalk(stageCamera);
+            if (service)
+            {
+                abandoned.StartLighting(stageCamera);
+                service.Begin(child, stageCamera, showAudio, backgroundMusic);
+            }
+            else if (abandoned) abandoned.StartWalk(stageCamera);
         }
 
         void UpdateCrying(float dt)
@@ -233,7 +250,8 @@ namespace Terry.MiniGames
                 x < (innerPark.foodCourt.bounds.center.x + innerPark.aviary.bounds.center.x) * .5f)
                 backgroundMusic.Stop();
             UpdateCrying(dt);
-            if (abandoned)
+            if (service) service.Visit(layer, x, Input.GetKeyDown(KeyCode.E));
+            else if (abandoned)
             {
                 abandoned.Explore(layer, x, Input.GetKeyDown(KeyCode.E));
             }
@@ -336,7 +354,7 @@ namespace Terry.MiniGames
                 Fill(screen, Color.black);
                 label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
                 int size = Mathf.Max(1, Mathf.RoundToInt(44 * Mathf.Min(Screen.width / ViewWidth, Screen.height / ViewHeight)));
-                string title = abandoned ? "Я должен докопаться до истины" :
+                string title = service ? "Загрузи новый код" : abandoned ? "Я должен докопаться до истины" :
                     incident ? "Сегодня птицы громче обычного" : "Посети их всех!";
                 Caption(screen, title, size, Color.white);
                 return;
@@ -351,7 +369,12 @@ namespace Terry.MiniGames
                 abandoned.Ending.Draw();
                 return;
             }
-            if (abandoned && !changingLayer) abandoned.DrawHints();
+            if (service && !changingLayer)
+            {
+                service.Draw(abandoned);
+                if (service.ControlsLocked) return;
+            }
+            else if (abandoned && !changingLayer) abandoned.DrawHints();
             if (!finished)
             {
                 if (changingLayer)
