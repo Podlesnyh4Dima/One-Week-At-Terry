@@ -52,7 +52,7 @@ public sealed class ParkTerryPostNight : MonoBehaviour
     {
         movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
         sightOrigin = view.transform.localPosition;
-        campaign = ParkProgress.PendingTerry;
+        campaign = !ParkNightShift.ExtraReplay && ParkProgress.PendingTerry;
         ApplyWindowLight(ParkProgress.LoadApartmentEvening().light);
         opticalProfile = optics.profile;
         opticalProfile.TryGet(out aberration);

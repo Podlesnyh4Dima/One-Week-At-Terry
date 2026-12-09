@@ -35,7 +35,7 @@ public sealed class ParkHomePostNight : MonoBehaviour
     {
         movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
         toilet = FindFirstObjectByType<ApartmentToilet>();
-        campaign = ParkProgress.PendingHome;
+        campaign = !ParkNightShift.ExtraReplay && ParkProgress.PendingHome;
         state = campaign ? ParkProgress.LoadApartmentEvening() : new ApartmentEveningState();
         leftOpen = leftCurtain.localPosition;
         rightOpen = rightCurtain.localPosition;

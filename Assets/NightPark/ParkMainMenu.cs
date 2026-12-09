@@ -7,7 +7,7 @@ using UnityEngine.Rendering.HighDefinition;
 [RequireComponent(typeof(Camera))]
 public sealed class ParkMainMenu : MonoBehaviour
 {
-    public enum Page { Home, Settings, Extra, CustomNight, ConfirmNewGame }
+    public enum Page { Home, Settings, Extra, CustomNight, ConfirmNewGame, Replays }
     [SerializeField] private Material mascotMaterial;
     [SerializeField] private Vector3 mascotPosition = new Vector3(6, 0, -54);
     public Page CurrentPage { get; private set; }
@@ -465,6 +465,7 @@ public sealed class ParkMainMenu : MonoBehaviour
         GUI.Label(new Rect(width - 292, 24, 270, 26), "CAM 01  //  ПАРК ЗАКРЫТ", small);
         if (CurrentPage == Page.Home) DrawHome(height);
         else if (CurrentPage == Page.Settings) DrawSettings();
+        else if (CurrentPage == Page.Replays) DrawReplays();
         else if (CurrentPage == Page.Extra) DrawExtra();
         else if (CurrentPage == Page.CustomNight) DrawCustomNight();
         else DrawNewGameConfirmation();
@@ -670,9 +671,36 @@ public sealed class ParkMainMenu : MonoBehaviour
         GUI.Label(screen, "HE DID IT", secretCaption);
     }
 
+    private static readonly string[] PostTitles = { "Путь через парк", "Автобус", "Записи камер", "Монтаж", "Вечер дома", "Терри", "Финал" };
+
+    private void DrawReplays()
+    {
+        GUI.Label(new Rect(72, 85, 460, 60), "ПОСТНАЙТЫ", panelTitle);
+        GUI.Label(new Rect(590, 85, 460, 60), "МИНИ-ИГРЫ", panelTitle);
+        for (int day = 1; day <= 7; day++)
+        {
+            float y = 150 + (day - 1) * 50;
+            if (Row(new Rect(72, y, 440, 44), $"{day}. {PostTitles[day - 1]}"))
+            {
+                Loading = true;
+                ParkNightShift.PlayExtra(day, false);
+            }
+            if (ParkNightShift.MiniGameUnlocked(day) && Row(new Rect(590, y, 440, 44),
+                day == 7 ? "Финальная мастерская" : $"Прогулка · день {day}"))
+            {
+                Loading = true;
+                ParkNightShift.PlayExtra(day, true);
+            }
+        }
+        if (!ParkNightShift.MiniGameUnlocked(1))
+            GUI.Label(new Rect(610, 157, 450, 56), "Пока нет открытых мини-игр", body);
+        if (Row(new Rect(72, 524, 355, 44), "‹  Экстра")) OpenPage(Page.Extra);
+    }
+
     private void DrawExtra()
     {
         GUI.Label(new Rect(72, 105, 500, 50), "ЭКСТРА / МАСКОТЫ", panelTitle);
+        if (Row(new Rect(485, 524, 510, 44), "Постнайты и мини-игры  ›")) OpenPage(Page.Replays);
         bool unlocked = ParkProgress.CompletedNight >= UnlockNight[extraIndex];
         GUI.Label(new Rect(76, 181, 380, 45), unlocked ? Names[extraIndex] : "НЕИЗВЕСТНЫЙ ОБЪЕКТ", item);
         GUI.Label(new Rect(76, 245, 410, 160), unlocked ? Notes[extraIndex] :

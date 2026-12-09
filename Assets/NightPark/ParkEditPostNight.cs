@@ -59,7 +59,7 @@ public sealed class ParkEditPostNight : MonoBehaviour
     {
         movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
         toilet = FindFirstObjectByType<ApartmentToilet>();
-        campaign = ParkProgress.PendingEdit;
+        campaign = !ParkNightShift.ExtraReplay && ParkProgress.PendingEdit;
         draft = campaign ? ParkProgress.LoadUploadDraft() : new ParkUploadDraft();
         SceneManager.LoadSceneAsync(ParkProgress.GameScene, LoadSceneMode.Additive);
         UpdateCursor();

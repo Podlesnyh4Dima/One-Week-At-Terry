@@ -216,6 +216,9 @@ public sealed class ParkBusPostNight : MonoBehaviour
         Part(bus, "Нижняя ступенька", PrimitiveType.Cube, new Vector3(2.67f, .23f, 1.08f), new Vector3(1.54f, .15f, .52f), Steel);
         Part(bus, "Пол у входа", PrimitiveType.Cube, new Vector3(2.67f, .48f, .16f), new Vector3(1.64f, .18f, 1.4f), Steel);
         Part(bus, "Дальняя стенка у входа", PrimitiveType.Cube, new Vector3(2.67f, 1.52f, -.61f), new Vector3(1.64f, 2.2f, .14f), Cream);
+        foreach (float x in new[] { 1.91f, 3.43f })
+            Part(bus, "Стойка входа", PrimitiveType.Cube, new Vector3(x, 1.55f, 1.19f), new Vector3(.08f, 2f, .08f), Cream, solid: false);
+        Part(bus, "Перемычка входа", PrimitiveType.Cube, new Vector3(2.67f, 2.55f, 1.19f), new Vector3(1.6f, .08f, .08f), Cream, solid: false);
         doorLeft = Part(bus, "Левая створка", PrimitiveType.Cube, new Vector3(2.31f, 1.55f, 1.26f), new Vector3(.72f, 1.93f, .06f), Steel);
         doorRight = Part(bus, "Правая створка", PrimitiveType.Cube, new Vector3(3.03f, 1.55f, 1.26f), new Vector3(.72f, 1.93f, .06f), Steel);
         foreach (Transform leaf in new[] { doorLeft, doorRight })
@@ -469,6 +472,7 @@ public sealed class ParkBusPostNight : MonoBehaviour
     private void FinishSegment()
     {
         enabled = false;
+        if (ParkNightShift.ExtraReplay) { ParkNightShift.ReturnToMenu(); return; }
         ParkProgress.CompleteBus();
         ParkNightShift.ResumeWalk(2);
     }

@@ -52,7 +52,7 @@ public sealed class ParkRecordsPostNight : MonoBehaviour
     {
         player = controller;
         shift = night;
-        campaign = ParkProgress.PendingRecords;
+        campaign = !ParkNightShift.ExtraReplay && ParkProgress.PendingRecords;
         collected = campaign ? Mathf.Clamp(ParkProgress.RecordsCollected, 0, CameraCount) : 0;
         LightDawn();
 

@@ -44,7 +44,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     private void Start()
     {
         movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
-        campaign = ParkProgress.PendingFinale;
+        campaign = !ParkNightShift.ExtraReplay && ParkProgress.PendingFinale;
         upload = ParkProgress.LoadUploadDraft();
         doorPanel.SetParent(doorHinge, true);
         doorHandle.SetParent(doorHinge, true);
@@ -370,6 +370,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     {
         CloseVideo();
         leaving = true;
+        if (ParkNightShift.ExtraReplay) { ParkNightShift.ReturnToMenu(); return; }
         if (campaign) ParkProgress.CompletePostNight(7);
         SceneManager.LoadSceneAsync(FinalWorkshop.ScenePath);
         Cursor.lockState = CursorLockMode.None;

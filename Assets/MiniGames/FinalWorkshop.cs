@@ -158,7 +158,7 @@ public sealed class FinalWorkshop : MonoBehaviour
     {
         credits = true;
         sound.Stop();
-        if (ParkProgress.PendingWalk == 7) ParkProgress.CompleteWalk(7);
+        if (!ParkNightShift.ExtraReplay && ParkProgress.PendingWalk == 7) ParkProgress.CompleteWalk(7);
     }
 
     private void Leave()

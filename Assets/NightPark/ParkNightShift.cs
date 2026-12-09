@@ -74,7 +74,39 @@ public sealed class ParkNightShift : MonoBehaviour
     private ParkAnimatronicSettings.Profile custom;
     public bool IsCustom => custom != null;
     private static int nextNight = 1;
+    internal static bool ExtraReplay { get; private set; }
     private static bool loadBus;
+
+    internal static bool MiniGameUnlocked(int day)
+    {
+        if (ParkProgress.CompletedNight < day) return false;
+        return day switch {
+            1 => ParkPostNight.SegmentCompleted || ParkProgress.CompletedNight > 1,
+            2 => !ParkProgress.PendingBus, 3 => !ParkProgress.PendingRecords,
+            4 => !ParkProgress.PendingEdit, 5 => !ParkProgress.PendingHome,
+            6 => !ParkProgress.PendingTerry, 7 => !ParkProgress.PendingFinale,
+            _ => false
+        };
+    }
+
+    internal static void PlayExtra(int day, bool mini)
+    {
+        if (day < 1 || day > 7 || (mini && !MiniGameUnlocked(day))) return;
+        ExtraReplay = true;
+        Time.timeScale = 1;
+        if (mini && day < 7)
+            Terry.MiniGames.MiniGameModule.LoadAfterDay(day, ReturnToMenu);
+        else if (mini) SceneManager.LoadSceneAsync(FinalWorkshop.ScenePath);
+        else if (day <= 2)
+        {
+            loadBus = day == 2;
+            StartFromMenu(1);
+        }
+        else SceneManager.LoadSceneAsync(day switch {
+            3 => ParkProgress.RecordsScene, 4 => ParkProgress.EditScene,
+            5 => ParkProgress.HomeScene, 6 => ParkProgress.TerryScene, _ => ParkProgress.FinalScene
+        });
+    }
     public int Number { get; private set; } = 1;
     private Transform terry, larry, umi, kesha;
     private readonly System.Collections.Generic.Dictionary<ParkMascot, Transform> waiting = new();
@@ -208,6 +240,7 @@ public sealed class ParkNightShift : MonoBehaviour
     public static void ReturnToMenu()
     {
         Time.timeScale = 1;
+        ExtraReplay = false;
         SceneManager.LoadSceneAsync(ParkProgress.MenuScene);
     }
     private int terryPost = -1, larryPost = -1;
@@ -277,7 +310,7 @@ public sealed class ParkNightShift : MonoBehaviour
         custom = pendingCustom;
         pendingCustom = null;
         if (Number == 2 && !IsCustom) cameraAnomalies = player.CameraAnomalies;
-        if (!IsCustom) ParkProgress.RecordStarted(Number);
+        if (!ExtraReplay && !IsCustom) ParkProgress.RecordStarted(Number);
         Hour = Number == 1 ? 1 : 0;
         rules = player.CreateNight(Number, custom);
         installed.Add(player.CurrentPost);
@@ -375,7 +408,7 @@ public sealed class ParkNightShift : MonoBehaviour
             postEasterEggs = new ParkPostEasterEggs(player);
             if (terry0511Portrait) terry0511 = new ParkTerry0511(player, terry0511Portrait);
         }
-        if (Number == 1 && ParkPostNight.HasUnfinishedSegment) BeginPostNight();
+        if (Number == 1 && (ExtraReplay || ParkPostNight.HasUnfinishedSegment)) BeginPostNight();
         else if (!IsCustom && Briefings[Number - 1] != null)
         {
             briefing = true;
@@ -1039,7 +1072,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     public void BeginPostNight()
     {
-        if (IsPostNight || Number != 1 || !ParkPostNight.HasUnfinishedSegment) return;
+        if (IsPostNight || Number != 1 || (!ExtraReplay && !ParkPostNight.HasUnfinishedSegment)) return;
         CloseDawnView();
         completed = true;
         lost = selectingNight = false;
@@ -1053,7 +1086,7 @@ public sealed class ParkNightShift : MonoBehaviour
         waiting.Clear();
         player.PreparePostNight();
         postNight = gameObject.AddComponent<ParkPostNight>();
-        postNight.Begin(player, this);
+        postNight.Begin(player, this, ExtraReplay);
     }
 
     public void StartPendingWalk()
