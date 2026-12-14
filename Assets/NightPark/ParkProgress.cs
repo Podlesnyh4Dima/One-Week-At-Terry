@@ -45,7 +45,7 @@ public static class ParkProgress
     {
         PlayerPrefs.SetInt(CompletedKey, Mathf.Max(CompletedNight, number));
         PlayerPrefs.DeleteKey(FinishedPostNightKey);
-        if (number >= 6 || (number > 1 && Terry.MiniGames.MiniGameModule.HasGame(number))) PlayerPrefs.SetInt(WalkKey, number);
+        if (number > 1) PlayerPrefs.SetInt(WalkKey, number);
         if (number == 2) PlayerPrefs.SetInt(BusKey, 1);
         if (number == 3) PlayerPrefs.SetInt(RecordsKey, 0);
         if (number == 4) PlayerPrefs.DeleteKey(UploadKey);

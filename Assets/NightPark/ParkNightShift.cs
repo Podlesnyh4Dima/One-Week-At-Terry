@@ -77,7 +77,39 @@ public sealed class ParkNightShift : MonoBehaviour
     internal static bool ExtraReplay { get; private set; }
     private static bool loadBus;
 
-    internal static bool MiniGameUnlocked(int day)
+    private const int SecretChancePercent = 10;
+    private const string SecretKey = "Terry.Extra.StoryGames.v1";
+
+    // Capture the old archive once, before the campaign can advance or reset.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ImportStoryGames()
+    {
+        if (PlayerPrefs.HasKey(SecretKey)) return;
+        int found = 0;
+        for (int day = 1; day <= LastNight; day++)
+            if (PreviouslyUnlocked(day)) found |= 1 << (day - 1);
+        PlayerPrefs.SetInt(SecretKey, found);
+        PlayerPrefs.Save();
+    }
+
+    internal static bool MiniGameUnlocked(int day) =>
+        (PlayerPrefs.GetInt(SecretKey, 0) & (1 << (day - 1))) != 0;
+
+    private static int RollStoryGame()
+    {
+        if (UnityEngine.Random.Range(0, 100) >= SecretChancePercent) return 0;
+        var unseen = new System.Collections.Generic.List<int>(LastNight);
+        for (int day = 1; day <= LastNight; day++)
+            if (!MiniGameUnlocked(day)) unseen.Add(day);
+        if (unseen.Count == 0) return 0;
+
+        int selected = unseen[UnityEngine.Random.Range(0, unseen.Count)];
+        PlayerPrefs.SetInt(SecretKey, PlayerPrefs.GetInt(SecretKey) | (1 << (selected - 1)));
+        PlayerPrefs.Save();
+        return selected;
+    }
+
+    private static bool PreviouslyUnlocked(int day)
     {
         if (ParkProgress.CompletedNight < day) return false;
         return day switch {
@@ -219,6 +251,7 @@ public sealed class ParkNightShift : MonoBehaviour
     private static void ResetSelection()
     {
         nextNight = 1;
+        ExtraReplay = false;
         pendingCustom = null;
         loadBus = false;
     }
@@ -386,8 +419,8 @@ public sealed class ParkNightShift : MonoBehaviour
         if (larry) player.PlaceMascot(larry, larryPost = rules.Larry, ParkMascot.Larry);
         if (umi) PlaceWaitingMascot(ParkMascot.Umi);
         if (rules.Settings.falcon) PlaceWaitingMascot(ParkMascot.Falcon, 2.2f);
-        if (rules.Settings.wolf) PlaceWaitingMascot(ParkMascot.Wolf, 1.25f);
-        if (rules.Settings.elephant) PlaceWaitingMascot(ParkMascot.Elephant, 1.38f);
+        if (rules.Settings.wolf) PlaceWaitingMascot(ParkMascot.Wolf, ParkMascots.WolfHeight);
+        if (rules.Settings.elephant) PlaceWaitingMascot(ParkMascot.Elephant, ParkMascots.ElephantHeight);
         var lamp = new GameObject("Фонарик");
         lamp.transform.SetParent(transform, false);
         lamp.transform.localPosition = new Vector3(.08f, -.08f, .12f);
@@ -731,7 +764,7 @@ public sealed class ParkNightShift : MonoBehaviour
                 wolf.gameObject.SetActive(approachingWolf);
                 routePost = rules.ApproachRoom;
                 player.PlaceMascot(actor, routePost, approachingElephant ? ParkMascot.Elephant : approachingWolf ? ParkMascot.Wolf : ParkMascot.Falcon);
-                actor.position += Vector3.up * (approachingElephant ? 1.38f : approachingWolf ? 1.25f : 2.2f);
+                actor.position += Vector3.up * (approachingElephant ? ParkMascots.ElephantHeight : approachingWolf ? ParkMascots.WolfHeight : 2.2f);
             }
             return;
         }
@@ -762,13 +795,13 @@ public sealed class ParkNightShift : MonoBehaviour
                     if (onCamera)
                     {
                         player.PlaceMascot(elephant, rules.ElephantChannel, ParkMascot.Elephant);
-                        elephant.position += Vector3.up * 1.38f;
+                        elephant.position += Vector3.up * ParkMascots.ElephantHeight;
                     }
 
                 }
                 Transform actor = showElephant ? elephant : showWolf ? wolf : falcon;
                 if ((!showElephant || rules.ElephantChannel < 0) &&
-                    !player.TryPlaceVisitor(actor, rules.IntruderRoom, !showElephant && !showWolf))
+                    !player.TryPlaceVisitor(actor, rules.IntruderRoom, showElephant ? ParkMascots.ElephantHeight : showWolf ? ParkMascots.WolfHeight : 0f))
                 {
                     rules.SkipBlockedVisit(elapsed);
                     actor.gameObject.SetActive(false);
@@ -822,6 +855,13 @@ public sealed class ParkNightShift : MonoBehaviour
             {
                 ClearScare();
                 effects.Stop();
+                int secret = RollStoryGame();
+                if (secret != 0)
+                {
+                    loading = true;
+                    PlayExtra(secret, true);
+                    return;
+                }
                 deathScreen.BeginSignalLost();
             }
         }
@@ -1032,7 +1072,9 @@ public sealed class ParkNightShift : MonoBehaviour
         if (caught)
         {
             killer = collision ?? Attacker();
-            scare = new ParkScareView(CreateNightMascot(killer, true), killer);
+            foreach (Transform actor in new[] { terry, larry, umi, kesha, falcon, wolf, elephant })
+                if (actor) actor.gameObject.SetActive(false);
+            scare = new ParkScareView(GetComponent<Camera>(), CreateNightMascot(killer, true), killer);
         }
         completed = true;
         missedInstallations = !caught && !debugSkip && Number == 1 && installed.Count < player.CameraCount;
@@ -1131,11 +1173,8 @@ public sealed class ParkNightShift : MonoBehaviour
             SceneManager.LoadSceneAsync(ParkProgress.PendingFinale ? ParkProgress.FinalScene : FinalWorkshop.ScenePath);
             return;
         }
-        Terry.MiniGames.MiniGameModule.LoadAfterDay(day, () =>
-        {
-            ParkProgress.CompleteWalk(day);
-            StartFromMenu(day + 1);
-        });
+        ParkProgress.CompleteWalk(day);
+        StartFromMenu(day + 1);
     }
 
     private void LoadNight(int number)
@@ -1220,8 +1259,7 @@ public sealed class ParkNightShift : MonoBehaviour
             GUI.depth = -100;
             GUI.matrix = Matrix4x4.identity;
             GUI.color = Color.white;
-            if (scare != null) scare.Draw(new Rect(0, 0, Screen.width, Screen.height));
-            else deathScreen?.Draw();
+            if (scare == null) deathScreen?.Draw();
             GUI.color = color;
             GUI.matrix = matrix;
             GUI.depth = depth;

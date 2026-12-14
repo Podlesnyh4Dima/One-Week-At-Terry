@@ -293,8 +293,9 @@ public sealed class ParkRunController : MonoBehaviour
     internal Material MascotMaterial => posts[0].cover.GetComponent<Renderer>().sharedMaterial;
     public Transform CreateMascot(ParkMascot kind) => ParkMascots.Create(kind, MascotMaterial);
 
-    public bool TryPlaceVisitor(Transform actor, int room, bool flying)
+    public bool TryPlaceVisitor(Transform actor, int room, float headHeight)
     {
+        bool flying = headHeight == 0f;
         Transform seat = posts[room].seat;
         // Try both sides at several heights. Stay inside the actual look limits.
         float side = UnityEngine.Random.value < .5f ? -1 : 1;
@@ -310,7 +311,7 @@ public sealed class ParkRunController : MonoBehaviour
                 distance = hit.distance - 1.1f;
             if (distance < 1.8f) continue;
             Vector3 point = seat.position + direction * distance;
-            if (!flying) point.y = seat.position.y - .22f;
+            if (!flying) point.y = seat.parent.position.y + headHeight;
             if (Physics.CheckSphere(point, flying ? 1.1f : .5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
             actor.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(-direction, Vector3.up)));
             return true;

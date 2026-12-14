@@ -154,7 +154,7 @@ public sealed class ParkMainMenu : MonoBehaviour
             for (int i = mascot.childCount - 1; i >= 0; i--)
             {
                 var part = mascot.GetChild(i);
-                if (part.name is "Грива" or "Морда" or "Глаз") part.SetParent(terryHead, true);
+                if (part != terryHead && ParkMascots.IsLionHead(part)) part.SetParent(terryHead, true);
             }
             headTwitchStarted = -1f;
             nextHeadTwitch = Time.unscaledTime + Random.Range(2f, 3f);
@@ -184,12 +184,12 @@ public sealed class ParkMainMenu : MonoBehaviour
         heldLevelButton = -1;
         windyLetters = 0;
         windyPortrait = null;
+        ReleasePortraits();
         CurrentPage = page;
         if (page == Page.Home) { selected = 0; ShowMascot(0); }
         else if (page == Page.CustomNight)
         {
-            for (int i = 0; i < portraits.Length; i++)
-                if (!portraits[i]) portraits[i] = Resources.Load<Texture2D>("TerryParkWalk/" + MiniGamePortraits[i]) ?? Resources.Load<Texture2D>("CustomNight/" + Kinds[i]);
+            UpdatePortraits();
         }
         else if (page == Page.Extra) { extraIndex = 0; ShowMascot(0); }
     }
@@ -308,6 +308,7 @@ public sealed class ParkMainMenu : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.RightArrow)) SelectExtra(1);
         }
         if (silentPortrait) return;
+        if (CurrentPage == Page.CustomNight) UpdatePortraits();
         bool atmosphere = ParkOptions.Atmosphere && CurrentPage == Page.Home;
         transform.position = cameraOrigin + new Vector3(Mathf.Sin(now * .19f) * .035f, Mathf.Sin(now * .27f) * .018f, 0);
         transform.rotation = cameraRotation * Quaternion.Euler(Mathf.Sin(now * .17f) * .12f, Mathf.Sin(now * .21f) * .2f, 0);
@@ -448,11 +449,7 @@ public sealed class ParkMainMenu : MonoBehaviour
             DrawCustomSecret();
             return;
         }
-        if (scarePreview != null)
-        {
-            scarePreview.Draw(new Rect(0, 0, Screen.width, Screen.height));
-            return;
-        }
+        if (scarePreview != null) return;
         Styles();
         Matrix4x4 previous = GUI.matrix;
         float scale = Mathf.Min(Screen.width / 1150f, Screen.height / 650f);
@@ -495,9 +492,9 @@ public sealed class ParkMainMenu : MonoBehaviour
             ParkProgress.PendingEdit ? "Сохранено: монтаж и публикация" :
             ParkProgress.PendingHome ? "Сохранено: дома после пятой ночи" :
             ParkProgress.PendingFinale ? "Сохранено: дом после седьмой ночи" :
-            ParkProgress.PendingWalk == 7 ? "Сохранено: мастерская" :
+            ParkProgress.PendingWalk == 7 ? "Сохранено: финальные титры" :
             ParkProgress.PendingTerry ? "Сохранено: улица после шестой ночи" :
-            ParkProgress.PendingWalk != 0 ? $"Сохранено: прогулка после дня {ParkProgress.PendingWalk}" :
+            ParkProgress.PendingWalk != 0 ? $"Сохранено: ночь {ParkProgress.ContinueNight}" :
             ParkProgress.CompletedNight >= 7 ? "Доступно: Custom Night" :
             ParkPostNight.HasUnfinishedSegment ? "Сохранено: после первой ночи" : $"Сохранено: ночь {ParkProgress.ContinueNight}";
         GUI.Label(new Rect(91, 548, 450, 40), progress, small);
@@ -521,20 +518,35 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (Row(new Rect(72, 512, 355, 44), "‹  Назад")) OpenPage(Page.Home);
     }
 
-    private readonly Texture2D[] portraits = new Texture2D[Kinds.Length];
+    private ParkPortraits modelPortraits;
     private readonly int[] levels = { 1, 1, 0, 0, 0, 0, 0 };
     private static readonly int[] SecretLevels = { 8, 5, 4, 9, 4, 9, 20 };
 
-    // Same order as Kinds and the difficulty controls.
-    private static readonly string[] MiniGamePortraits = {
-        "Terry", "Larry", "InnerPark/Umi", "InnerPark/Kesha",
-        "InnerPark/Savely", "InnerPark/Klyk", "RidePark/God"
-    };
+    private void ReleasePortraits()
+    {
+        modelPortraits?.Dispose();
+        modelPortraits = null;
+    }
+
+    private void UpdatePortraits()
+    {
+        if (windyPortrait || customSecret)
+        {
+            ReleasePortraits();
+            return;
+        }
+        modelPortraits ??= new ParkPortraits(Kinds, mascotMaterial);
+        modelPortraits.Update(levels);
+    }
 
     private void DrawMascotPortrait(Rect frame, int index)
     {
-        Texture2D portrait = windyPortrait ? windyPortrait : portraits[index];
-        if (!portrait) return;
+        if (!windyPortrait)
+        {
+            modelPortraits?.Draw(frame, index, levels[index] == 0);
+            return;
+        }
+        Texture2D portrait = windyPortrait;
         float anger = levels[index] / 20f;
         float phase = Time.unscaledTime * (1.4f + 4f * anger) + index * 1.7f;
         float breath = Mathf.Sin(phase);
@@ -607,6 +619,7 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (levels.SequenceEqual(SecretLevels))
         {
             customSecret = true;
+            ReleasePortraits();
             customSecretStarted = Time.unscaledTimeAsDouble;
             ambience.Pause();
             effects.Stop();
@@ -656,10 +669,9 @@ public sealed class ParkMainMenu : MonoBehaviour
         Styles();
         float elapsed = SecretElapsed;
         var screen = new Rect(0, 0, Screen.width, Screen.height);
-        Fill(screen, Color.black);
+        if (scarePreview == null) Fill(screen, Color.black);
         if (elapsed < SecretCaptionAt)
         {
-            scarePreview?.Draw(screen);
             GUI.DrawTextureWithTexCoords(screen, scanlines, new Rect(0, 0, 1, Screen.height / 4f));
             float band = Mathf.Repeat(elapsed * .82f, 1f) * screen.height;
             Fill(new Rect(0, band, screen.width, 3f), new Color(.8f, .15f, .12f, .28f));
@@ -677,6 +689,7 @@ public sealed class ParkMainMenu : MonoBehaviour
     {
         GUI.Label(new Rect(72, 85, 460, 60), "ПОСТНАЙТЫ", panelTitle);
         GUI.Label(new Rect(590, 85, 460, 60), "МИНИ-ИГРЫ", panelTitle);
+        int visibleGames = 0;
         for (int day = 1; day <= 7; day++)
         {
             float y = 150 + (day - 1) * 50;
@@ -685,14 +698,17 @@ public sealed class ParkMainMenu : MonoBehaviour
                 Loading = true;
                 ParkNightShift.PlayExtra(day, false);
             }
-            if (ParkNightShift.MiniGameUnlocked(day) && Row(new Rect(590, y, 440, 44),
+            if (!ParkNightShift.MiniGameUnlocked(day)) continue;
+            float gameY = 150 + visibleGames * 50;
+            visibleGames++;
+            if (Row(new Rect(590, gameY, 440, 44),
                 day == 7 ? "Финальная мастерская" : $"Прогулка · день {day}"))
             {
                 Loading = true;
                 ParkNightShift.PlayExtra(day, true);
             }
         }
-        if (!ParkNightShift.MiniGameUnlocked(1))
+        if (visibleGames == 0)
             GUI.Label(new Rect(610, 157, 450, 56), "Пока нет открытых мини-игр", body);
         if (Row(new Rect(72, 524, 355, 44), "‹  Экстра")) OpenPage(Page.Extra);
     }
@@ -723,7 +739,8 @@ public sealed class ParkMainMenu : MonoBehaviour
 
     private void StartScare(ParkMascot kind, float volume)
     {
-        scarePreview = new ParkScareView(ParkMascots.Create(kind, mascotMaterial), kind);
+        if (mascot) mascot.gameObject.SetActive(false);
+        scarePreview = new ParkScareView(GetComponent<Camera>(), ParkMascots.Create(kind, mascotMaterial), kind);
         if (!previewScream) previewScream = Resources.Load<AudioClip>("ParkJumpscare");
         if (previewScream) previewAudio.PlayOneShot(previewScream, volume);
     }
@@ -761,6 +778,7 @@ public sealed class ParkMainMenu : MonoBehaviour
 
     private void OnDisable()
     {
+        ReleasePortraits();
         heldLevelButton = -1;
         StopPreview();
         PlayerPrefs.Save();
@@ -778,5 +796,121 @@ public sealed class ParkMainMenu : MonoBehaviour
         if (hum) Destroy(hum);
         if (crackle) Destroy(crackle);
         if (secretSteps) Destroy(secretSteps);
+    }
+}
+
+// Seven square crops from one orthographic camera. Padding keeps the wings
+// and shoulders outside neighbouring portraits.
+internal sealed class ParkPortraits
+{
+    private const int Spacing = 3;
+    private const int Resolution = 192;
+    private const int PortraitLayer = 29;
+    private readonly GameObject stage;
+    private readonly RenderTexture strip;
+    private readonly Portrait[] portraits;
+
+    internal ParkPortraits(ParkMascot[] kinds, Material material)
+    {
+        stage = new GameObject("Портреты Custom Night");
+        stage.transform.position = Vector3.down * 1500;
+        var camera = stage.AddComponent<Camera>();
+        camera.orthographic = true;
+        camera.orthographicSize = .5f;
+        camera.nearClipPlane = .1f;
+        camera.farClipPlane = 10;
+        camera.cullingMask = 1 << PortraitLayer;
+        camera.useOcclusionCulling = false;
+        camera.depth = -5;
+        var hd = stage.AddComponent<HDAdditionalCameraData>();
+        hd.clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
+        hd.backgroundColorHDR = new Color(.015f, .024f, .032f);
+        strip = new RenderTexture(Resolution * Spacing * kinds.Length, Resolution, 24)
+            { name = "Custom Night", wrapMode = TextureWrapMode.Clamp };
+        camera.targetTexture = strip;
+        camera.aspect = Spacing * kinds.Length;
+        portraits = new Portrait[kinds.Length];
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            float x = (i - (kinds.Length - 1) * .5f) * Spacing;
+            portraits[i] = new Portrait(stage.transform, x, kinds[i], material);
+        }
+    }
+
+    internal void Update(int[] levels)
+    {
+        for (int i = 0; i < portraits.Length; i++)
+            portraits[i].Pose(levels[i] / 20f, Time.unscaledTime + i * 1.37f);
+    }
+
+    internal void Draw(Rect frame, int index, bool off)
+    {
+        float width = 1f / (Spacing * portraits.Length);
+        float centre = (index + .5f) / portraits.Length;
+        Color previous = GUI.color;
+        if (off) GUI.color *= new Color(.42f, .47f, .52f);
+        GUI.DrawTextureWithTexCoords(frame, strip, new Rect(centre - width * .5f, 0, width, 1), false);
+        GUI.color = previous;
+    }
+
+    internal void Dispose()
+    {
+        stage.SetActive(false);
+        stage.GetComponent<Camera>().targetTexture = null;
+        Object.Destroy(stage);
+        strip.Release();
+        Object.Destroy(strip);
+    }
+
+    private sealed class Portrait
+    {
+        private readonly ParkMascot kind;
+        private readonly Transform pivot;
+        private readonly ParkMascotFace face;
+        private readonly Transform smile;
+        private readonly Light lamp;
+        private readonly float x;
+
+        internal Portrait(Transform parent, float x, ParkMascot kind, Material material)
+        {
+            this.kind = kind;
+            this.x = x;
+            pivot = new GameObject(kind.ToString()).transform;
+            pivot.SetParent(parent, false);
+            var actor = ParkMascots.Create(kind, material);
+            face = new ParkMascotFace(pivot, actor, kind);
+            smile = actor.Find("Улыбка");
+            foreach (var renderer in actor.GetComponentsInChildren<Renderer>(true))
+            {
+                renderer.gameObject.layer = PortraitLayer;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            var key = new GameObject("Подсветка " + kind);
+            key.transform.SetParent(parent, false);
+            key.transform.localPosition = new Vector3(x - .56f, .64f, 2.45f);
+            lamp = key.AddComponent<Light>();
+            key.AddComponent<HDAdditionalLightData>();
+            lamp.type = LightType.Point;
+            lamp.lightUnit = LightUnit.Candela;
+            lamp.range = 2.85f;
+            lamp.intensity = 115;
+        }
+
+        internal void Pose(float anger, float time)
+        {
+            float pulse = Mathf.Sin(time * (1.6f + 2.4f * anger));
+            float twitch = Mathf.Pow(Mathf.Max(0, pulse), 14) * anger * anger;
+            bool bird = kind == ParkMascot.Falcon || kind == ParkMascot.Kesha;
+            float yaw = bird ? 44 : kind == ParkMascot.Elephant ? -28 : 15;
+            float size = kind == ParkMascot.Terry ? .41f : kind == ParkMascot.Elephant ? .46f : .52f;
+            pivot.localScale = Vector3.one * (size + .21f * anger + .035f * twitch);
+            pivot.localPosition = new Vector3(x, .012f + .045f * anger + .009f * anger * pulse, 4);
+            pivot.localRotation = Quaternion.Euler(anger * 6, yaw * (1 - .38f * anger),
+                anger * (kind == ParkMascot.Umi ? -9 : 6) - 5 * twitch);
+            face.SetOpening(anger);
+            if (smile) smile.localScale = new Vector3(.435f + .15f * anger, .075f + .21f * anger, .062f);
+            lamp.color = Color.Lerp(new Color(.96f,.91f,.86f), new Color(1,.38f,.26f), anger * anger);
+        }
     }
 }

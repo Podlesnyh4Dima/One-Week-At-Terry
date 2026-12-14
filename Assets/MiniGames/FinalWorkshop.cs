@@ -49,6 +49,9 @@ public sealed class FinalWorkshop : MonoBehaviour
         }
         grain.SetPixels32(pixels);
         grain.Apply(false, true);
+        // The campaign ends with the credits. The playable workshop is a secret.
+        if (!ParkNightShift.ExtraReplay && ParkProgress.PendingWalk == 7 && !ParkProgress.PendingFinale)
+            ShowCredits();
     }
 
     private void Update()

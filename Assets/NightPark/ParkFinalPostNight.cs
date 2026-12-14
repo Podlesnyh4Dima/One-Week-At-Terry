@@ -35,7 +35,7 @@ public sealed class ParkFinalPostNight : MonoBehaviour
     private DepthOfField focus;
     private LensDistortion lens;
     private Texture2D iris, blood;
-    private Transform terry, head, upperArm, lowerArm, glove;
+    private Transform terry, head, upperArm, elbowJoint, lowerArm, cuff, glove;
     private Transform leftFoot, rightFoot;
     private string subtitle;
     private float subtitleUntil, elapsedDying, fade, videoStarted;
@@ -281,45 +281,41 @@ public sealed class ParkFinalPostNight : MonoBehaviour
                 if (renderer.transform.localPosition.x < 0) leftFoot = renderer.transform;
                 else rightFoot = renderer.transform;
             }
-            if (renderer.transform.localPosition.y > 2.4f) renderer.transform.SetParent(head, true);
+            if (ParkMascots.IsLionHead(renderer.transform)) renderer.transform.SetParent(head, true);
         }
-        upperArm = MakeArmPart("Плечо Терри", PrimitiveType.Cylinder, new Color(.67f, .34f, .08f));
-        lowerArm = MakeArmPart("Предплечье Терри", PrimitiveType.Cylinder, new Color(.81f, .46f, .11f));
-        glove = MakeArmPart("Лапа Терри", PrimitiveType.Sphere, new Color(.87f, .51f, .12f));
-        glove.localScale = new Vector3(.22f, .20f, .28f);
-    }
-
-    private Transform MakeArmPart(string label, PrimitiveType shape, Color color)
-    {
-        var part = GameObject.CreatePrimitive(shape);
-        part.name = label;
-        part.transform.SetParent(apartment, false);
-        Destroy(part.GetComponent<Collider>());
-        var renderer = part.GetComponent<Renderer>();
-        renderer.sharedMaterial = terryMaterial;
-        var tint = new MaterialPropertyBlock();
-        tint.SetColor("_BaseColor", color);
-        renderer.SetPropertyBlock(tint);
-        return part.transform;
+        upperArm = terry.Find("Плечо Л");
+        elbowJoint = terry.Find("Локоть Л");
+        lowerArm = terry.Find("Предплечье Л");
+        cuff = terry.Find("Манжета Л");
+        glove = terry.Find("Кисть Л");
+        terry.Find("Большой палец Л").SetParent(glove, true);
     }
 
     private void PoseArm(float grab)
     {
         Transform eye = view.transform;
-        Vector3 shoulder = terry.TransformPoint(new Vector3(-.72f, 1.95f, .04f));
-        Vector3 relaxed = terry.TransformPoint(new Vector3(-.76f, .86f, .30f));
-        Vector3 hand = Vector3.Lerp(relaxed, eye.position + eye.right * .13f - eye.up * .26f + eye.forward * .19f, grab);
-        Vector3 elbow = Vector3.Lerp(shoulder, hand, .48f) + terry.TransformDirection(new Vector3(-.13f, -.14f, -.055f));
-        PoseLink(upperArm, shoulder, elbow, .23f);
-        PoseLink(lowerArm, elbow, hand, .19f);
-        glove.SetPositionAndRotation(hand, terry.rotation);
+        Vector3 shoulder = new Vector3(-.47f, 1.94f, .015f);
+        Vector3 relaxed = new Vector3(-.834f, .805f, .351f);
+        Vector3 target = eye.position + eye.right * .13f - eye.up * .26f + eye.forward * .19f;
+        Vector3 hand = Vector3.Lerp(relaxed, terry.InverseTransformPoint(target), grab);
+        Vector3 elbow = Vector3.Lerp(shoulder, hand, .48f) + new Vector3(-.13f, -.06f, -.155f);
+        elbowJoint.localPosition = elbow;
+        PoseLink(upperArm, shoulder, elbow);
+        PoseLink(lowerArm, elbow, hand);
+        cuff.localPosition = Vector3.MoveTowards(hand, elbow, .17f);
+        cuff.localRotation = lowerArm.localRotation;
+        glove.localPosition = hand;
+        glove.localRotation = Quaternion.Slerp(Quaternion.Euler(-22, 0, -7), Quaternion.identity, grab);
     }
 
-    private static void PoseLink(Transform link, Vector3 start, Vector3 end, float diameter)
+    private static void PoseLink(Transform link, Vector3 start, Vector3 end)
     {
         Vector3 direction = end - start;
-        link.SetPositionAndRotation((start + end) / 2, Quaternion.FromToRotation(Vector3.up, direction));
-        link.localScale = new Vector3(diameter, direction.magnitude * .5f, diameter);
+        link.localPosition = (start + end) * .5f;
+        link.localRotation = Quaternion.FromToRotation(Vector3.down, direction);
+        Vector3 size = link.localScale;
+        size.y = direction.magnitude + .08f;
+        link.localScale = size;
     }
 
     private void LookAtTerry(float roll, float loweredAim)
