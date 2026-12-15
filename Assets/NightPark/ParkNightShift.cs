@@ -22,6 +22,7 @@ public sealed class ParkNightShift : MonoBehaviour
     private AudioClip leftStep, rightStep, unfold, tabletOn, channelChange, flashOn, flashOff, dawn, defeat;
     private AudioClip tabletOff, jumpscare;
     private bool nextStepRight;
+    private PostNightFootsteps postNightFootsteps;
     private AudioClip trumpet;
     private AudioSource warning, encounterAudio;
     private AudioClip footsteps, scratching, chirp, clank;
@@ -469,6 +470,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     public void PlayRunStep()
     {
+        if (IsPostNight && (postNightFootsteps ??= new PostNightFootsteps(effects)).Play(.68f)) return;
         effects.PlayOneShot(nextStepRight ? rightStep : leftStep, .21f);
         nextStepRight = !nextStepRight;
     }

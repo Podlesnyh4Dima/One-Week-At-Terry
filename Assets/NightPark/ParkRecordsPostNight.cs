@@ -471,9 +471,8 @@ public sealed class ParkRecordsPostNight : MonoBehaviour
         GUI.Label(new Rect(31, 48, 450, 35), objective, title);
         string hint = collected == CameraCount ? "Все карты в рюкзаке." : "Забери запись и вставь пустую карту.";
         if (wheelOccupied) hint = "У колеса тяжёлые шаги.";
-        else if (IsHunterNearby(player.CurrentPost)) hint = "Терри рядом. Уходи через карту [M].";
-        else if (hunting) hint = "Терри идёт следом. Следи за картой [M].";
-        else if (!AtObjective) hint += " Карта [M]";
+        else if (IsHunterNearby(player.CurrentPost)) hint = "Терри рядом. Уходи отсюда.";
+        else if (hunting) hint = "Терри идёт следом.";
         if (!busy) GUI.Label(new Rect(31, 85, 450, 29), hint, detail);
         if (AtObjective && GUI.Button(new Rect(width / 2 - 154, height - 90, 308, 44),
             collected == CameraCount ? "Уйти из парка [E]" : "Заменить карту памяти [E]", button)) Interact();

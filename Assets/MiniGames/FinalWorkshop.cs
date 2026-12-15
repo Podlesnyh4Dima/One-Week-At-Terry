@@ -20,9 +20,13 @@ public sealed class FinalWorkshop : MonoBehaviour
     [SerializeField] private MeshRenderer room, skeleton;
     [SerializeField] private Piece[] parts;
     [SerializeField] private AudioSource sound;
+    [SerializeField] private AudioSource ambience, placementAudio;
+    [SerializeField] private AudioClip[] bodyPlacement;
+    [SerializeField] private AudioClip costumePlacement;
     private Texture2D grain;
     private int installed, held = -1;
     private float staticTime = -1, hintUntil;
+    private float ambienceVolume;
     private bool credits, leaving;
     private string hint;
     private Vector2 grip;
@@ -51,7 +55,18 @@ public sealed class FinalWorkshop : MonoBehaviour
         grain.Apply(false, true);
         // The campaign ends with the credits. The playable workshop is a secret.
         if (!ParkNightShift.ExtraReplay && ParkProgress.PendingWalk == 7 && !ParkProgress.PendingFinale)
+        {
             ShowCredits();
+            return;
+        }
+
+        for (int i = bodyPlacement.Length - 1; i > 0; i--)
+        {
+            int other = UnityEngine.Random.Range(0, i + 1);
+            (bodyPlacement[i], bodyPlacement[other]) = (bodyPlacement[other], bodyPlacement[i]);
+        }
+        ambienceVolume = ambience.volume;
+        ambience.Play();
     }
 
     private void Update()
@@ -66,6 +81,11 @@ public sealed class FinalWorkshop : MonoBehaviour
         {
             staticTime += Time.unscaledDeltaTime;
             sound.volume = .23f * Mathf.SmoothStep(0, 1, staticTime / StaticDuration);
+            if (ambience.isPlaying)
+            {
+                ambience.volume = ambienceVolume * (1f - Mathf.Clamp01(staticTime / .9f));
+                if (ambience.volume == 0f) ambience.Stop();
+            }
             if (staticTime >= StaticDuration + .5f) ShowCredits();
             return;
         }
@@ -139,7 +159,10 @@ public sealed class FinalWorkshop : MonoBehaviour
         if (Vector2.Distance(pointer - grip, p.socket.position) > .53f) { ReturnToTray(); return; }
         p.cutout.transform.position = p.socket.position;
         p.placed = true;
-        if (held >= BodyCount) parts[held - BodyCount].cutout.enabled = false;
+        bool isCostume = held >= BodyCount;
+        if (isCostume) parts[held - BodyCount].cutout.enabled = false;
+        AudioClip cue = isCostume ? costumePlacement : bodyPlacement[installed % bodyPlacement.Length];
+        placementAudio.PlayOneShot(cue);
         held = -1;
         if (++installed == parts.Length)
         {
@@ -161,6 +184,7 @@ public sealed class FinalWorkshop : MonoBehaviour
     {
         credits = true;
         sound.Stop();
+        ambience.Stop();
         if (!ParkNightShift.ExtraReplay && ParkProgress.PendingWalk == 7) ParkProgress.CompleteWalk(7);
     }
 

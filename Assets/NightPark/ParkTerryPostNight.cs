@@ -22,6 +22,8 @@ public sealed class ParkTerryPostNight : MonoBehaviour
     [SerializeField] private Renderer[] curtains;
     [SerializeField] private AudioSource windowAudio;
     [SerializeField] private AudioClip firstKnock, secondKnock;
+    [SerializeField] private AudioSource footstepAudio;
+    [SerializeField] private AudioClip[] footsteps;
 
     private ApartmentMovement movement;
     private VolumeProfile opticalProfile;
@@ -50,7 +52,7 @@ public sealed class ParkTerryPostNight : MonoBehaviour
 
     private void Start()
     {
-        movement = new ApartmentMovement(GetComponent<CharacterController>(), view);
+        movement = new ApartmentMovement(GetComponent<CharacterController>(), view, footstepAudio, footsteps);
         sightOrigin = view.transform.localPosition;
         campaign = !ParkNightShift.ExtraReplay && ParkProgress.PendingTerry;
         ApplyWindowLight(ParkProgress.LoadApartmentEvening().light);
@@ -219,9 +221,8 @@ public sealed class ParkTerryPostNight : MonoBehaviour
             {
                 if (Time.unscaledTime - startTime < 7f)
                 {
-                    Fill(new Rect(31, 31, 314, 64), Ink);
+                    Fill(new Rect(31, 31, 314, 37), Ink);
                     GUI.Label(new Rect(43, 36, 290, 27), "Найди дом, где оставили свет.", label);
-                    GUI.Label(new Rect(43, 61, 290, 27), "WASD — идти · мышь — обзор", label);
                 }
                 if (NearWindow)
                 {

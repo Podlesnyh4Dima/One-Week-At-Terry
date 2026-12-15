@@ -20461,7 +20461,7 @@ MonoBehaviour:
   playerAudio: {fileID: 1914080960}
   firstKnock: {fileID: 8300000, guid: 187552d7fc6d046449e4022184f7021a, type: 3}
   secondKnock: {fileID: 8300000, guid: 8d0176b5c008ca742b55b40a568df879, type: 3}
-  crack: {fileID: 8300000, guid: 7b58a2dacdafb674db32041d6b989586, type: 3}
+  crack: {fileID: 8300000, guid: f9ad9921bdbfc0a43b81d33d6abb58f0, type: 3}
   fall: {fileID: 8300000, guid: 8a2e1eed67aa6264790a744a3e69ddc3, type: 3}
   terryMaterial: {fileID: 2100000, guid: 0d96617723fce164eac8fe8f61e503b8, type: 2}
 --- !u!143 &2127811592
