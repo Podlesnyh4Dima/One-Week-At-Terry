@@ -38,7 +38,7 @@ public sealed class ParkPostNight : MonoBehaviour
     private float shotStarted, shotDuration;
     private string shotCaption;
     private int yard;
-    private GUIStyle heading, body, caption, button;
+    private GUIStyle heading, body, button;
     private static readonly Color Panel = new Color32(17, 29, 34, 245);
     private static readonly Color Accent = new Color32(115, 205, 187, 255);
 
@@ -370,7 +370,6 @@ public sealed class ParkPostNight : MonoBehaviour
         {
             heading = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, wordWrap = true };
             body = new GUIStyle(GUI.skin.label) { fontSize = 17, wordWrap = true };
-            caption = new GUIStyle(body) { fontSize = 14, normal = { textColor = Accent } };
             button = new GUIStyle(GUI.skin.button) { fontSize = 17, wordWrap = true, padding = new RectOffset(12, 12, 8, 8) };
         }
         Matrix4x4 previous = GUI.matrix;
@@ -380,20 +379,19 @@ public sealed class ParkPostNight : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
         float width = Screen.width / scale, height = Screen.height / scale;
         const float top = 16f;
-        Fill(new Rect(16, top, 560, 126), Panel);
-        Fill(new Rect(16, top, 4, 126), Accent);
-        GUI.Label(new Rect(32, top + 9, 520, 24), "ПОСЛЕ ПЕРВОЙ НОЧИ · 06:00 · ПРОГРЕСС СОХРАНЯЕТСЯ", caption);
+        Fill(new Rect(16, top, 560, 98), Panel);
+        Fill(new Rect(16, top, 4, 98), Accent);
         string title = CurrentStep == Step.ReturnToEntrance ? "Вернуться к центральному входу" :
             CurrentStep == Step.VerifyFeed ? "Проверить канал 13 на планшете" :
             CurrentStep == Step.TuneTransmitter ? "Настроить передатчик" :
             CurrentStep == Step.ConnectPower ? "Подключить питание камеры" : "Добраться до хозяйственного двора";
-        GUI.Label(new Rect(32, top + 36, 520, 36), title, heading);
+        GUI.Label(new Rect(32, top + 8, 520, 36), title, heading);
         string hint = CurrentStep == Step.ReturnToEntrance ? "Проверь камеры: Савелий перехватывает путь к воротам, Терри обходит сбоку. После перехода проверь обоих снова." :
             CurrentStep == Step.VerifyFeed ? "Открой камеры и наблюдай канал 13 в течение 2 секунд." :
-            CurrentStep == Step.ReachCamera ? "Карту открывает M. Моя последняя камера так и осталась без связи." :
-            player.CurrentPost != yard ? "Передатчик у хозяйственного двора. Открой карту [M]." :
+            CurrentStep == Step.ReachCamera ? "Моя последняя камера так и осталась без связи." :
+            player.CurrentPost != yard ? "Передатчик у хозяйственного двора." :
             "Оборудование передо мной. Сначала питание, затем проверка связи.";
-        GUI.Label(new Rect(32, top + 76, 520, 42), hint, body);
+        GUI.Label(new Rect(32, top + 48, 520, 42), hint, body);
         if (Busy)
         {
             Fill(new Rect(0, 0, width, 12), Panel);

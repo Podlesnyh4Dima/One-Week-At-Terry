@@ -6,14 +6,18 @@ internal sealed class ApartmentMovement
     private readonly CharacterController walker;
     private readonly Transform eye;
     private readonly Vector3 standingPosition;
+    private readonly PostNightFootsteps footsteps;
     private float yaw, pitch, fallSpeed;
 
-    public ApartmentMovement(CharacterController walker, Camera view)
+    public ApartmentMovement(CharacterController walker, Camera view, AudioSource footstepAudio = null,
+        AudioClip[] customFootsteps = null)
     {
         this.walker = walker;
         eye = view.transform;
         standingPosition = eye.localPosition;
         yaw = walker.transform.eulerAngles.y;
+        if (!footstepAudio) footstepAudio = PostNightFootsteps.CreateSource(walker.gameObject, .82f);
+        footsteps = new PostNightFootsteps(footstepAudio, customFootsteps);
     }
 
     public void ReadInput(float delta)
@@ -34,7 +38,9 @@ internal sealed class ApartmentMovement
         eye.localRotation = Quaternion.Euler(pitch, 0, 0);
         Vector3 direction = walker.transform.TransformDirection(new Vector3(input.x, 0, input.y));
         fallSpeed = walker.isGrounded ? -2 : Mathf.Max(-18, fallSpeed - 16 * delta);
+        Vector3 before = walker.transform.position;
         walker.Move((direction * WalkSpeed + Vector3.up * fallSpeed) * delta);
+        if (input.sqrMagnitude > 0f) footsteps.TrackWalk(walker, before);
     }
 
     public void RestoreView()

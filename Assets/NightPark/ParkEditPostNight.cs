@@ -352,9 +352,8 @@ public sealed class ParkEditPostNight : MonoBehaviour
         }
         else
         {
-            Fill(new Rect(22, 22, 321, 66), Ink);
+            Fill(new Rect(22, 22, 321, 38), Ink);
             GUI.Label(new Rect(37, 27, 291, 28), "Дома · после четвёртой ночи", section);
-            GUI.Label(new Rect(37, 54, 250, 26), "WASD — идти · мышь — обзор", quiet);
             if (NearDesk && GUI.Button(new Rect(width / 2 - 105, height - 71, 210, 43), "Сесть за компьютер [E]", action))
                 OpenDesk();
             if (toilet) toilet.DrawPrompt(transform, width, height);

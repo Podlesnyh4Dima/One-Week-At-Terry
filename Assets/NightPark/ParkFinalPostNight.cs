@@ -209,6 +209,11 @@ public sealed class ParkFinalPostNight : MonoBehaviour
         });
 
         CreateTerry(outside);
+        var terryStepSource = PostNightFootsteps.CreateSource(terry.gameObject, .77f);
+        terryStepSource.spatialBlend = .75f;
+        terryStepSource.minDistance = 1.5f;
+        var terrySteps = new PostNightFootsteps(terryStepSource);
+        int plantedFeet = 0;
         Vector3 leftRest = leftFoot.localPosition;
         Vector3 rightRest = rightFoot.localPosition;
         yield return Animate(1.75f, t =>
@@ -222,6 +227,12 @@ public sealed class ParkFinalPostNight : MonoBehaviour
             float stride = Mathf.Sin(t * 4 * Mathf.PI);
             leftFoot.localPosition = leftRest + new Vector3(0, Mathf.Max(0, stride) * .14f, stride * .21f);
             rightFoot.localPosition = rightRest + new Vector3(0, Mathf.Max(0, -stride) * .14f, -stride * .21f);
+            int plantedFoot = Mathf.FloorToInt(t * 4f);
+            if (plantedFoot > plantedFeet)
+            {
+                terrySteps.Play();
+                plantedFeet = plantedFoot;
+            }
             LookAtTerry(Mathf.Lerp(0, 4, t), 0);
             PoseArm(0);
         });

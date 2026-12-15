@@ -30,6 +30,7 @@ public sealed class ParkBusPostNight : MonoBehaviour
     private Beat beat;
     private Transform street, bus, doorLeft, doorRight, thermos;
     private CharacterController walker;
+    private PostNightFootsteps footsteps;
     private BoxCollider trafficBoundary;
     private Camera surveillance;
     private RenderTexture feed;
@@ -70,6 +71,7 @@ public sealed class ParkBusPostNight : MonoBehaviour
         walker.skinWidth = .035f;
         walker.stepOffset = .25f;
         walker.minMoveDistance = 0;
+        footsteps = new PostNightFootsteps(PostNightFootsteps.CreateSource(body, .82f));
         GetComponent<Camera>().nearClipPlane = .07f;
 
         thermos = new GameObject("Термос").transform;
@@ -406,7 +408,9 @@ public sealed class ParkBusPostNight : MonoBehaviour
         input = Vector2.ClampMagnitude(input, 1f);
         Vector3 direction = Quaternion.Euler(0, yaw, 0) * new Vector3(input.x, 0, input.y);
         fallSpeed = walker.isGrounded ? -2f : Mathf.Max(-18f, fallSpeed - 16f * delta);
+        Vector3 before = Feet;
         walker.Move((direction * WalkSpeed + Vector3.up * fallSpeed) * delta);
+        if (input.sqrMagnitude > 0f) footsteps.TrackWalk(walker, before, 1.1f);
         transform.position = StandingEye;
     }
 
@@ -526,14 +530,12 @@ public sealed class ParkBusPostNight : MonoBehaviour
             bool canInteract = !changingSeat && beat != Beat.Greeting && beat != Beat.Leaving;
             if (canInteract)
             {
-                Fill(new Rect(23, 24, 310, 78), Ink);
+                Fill(new Rect(23, 24, 310, 46), Ink);
                 GUI.Label(new Rect(37, 28, 282, 38), "Первый автобус", title);
-                GUI.Label(new Rect(30, 63, 284, 28),
-                    seated ? "Мышь — обзор · Tab — курсор" : "WASD — идти · Tab — курсор", caption);
                 if (!waitingForBus && approachTime >= WayfindingHintDelay)
                 {
-                    Fill(new Rect(23, 110, 310, 32), Ink);
-                    GUI.Label(new Rect(30, 110, 296, 32), "Остановка по синим указателям", caption);
+                    Fill(new Rect(23, 78, 310, 32), Ink);
+                    GUI.Label(new Rect(30, 78, 296, 32), "Остановка по синим указателям", caption);
                 }
             }
             if (canInteract && seated)

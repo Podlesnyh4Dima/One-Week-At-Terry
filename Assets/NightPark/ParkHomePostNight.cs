@@ -9,7 +9,6 @@ public sealed class ParkHomePostNight : MonoBehaviour
     private const int KnockCount = 2;
     private static readonly Color Ink = new Color32(16, 23, 28, 240);
     private static readonly Color Paper = new Color32(239, 238, 221, 255);
-    private static readonly Color Muted = new Color32(160, 186, 178, 255);
     private enum Action { None, Charge, Curtains, DeskLight, HallLight, CheckWindow }
 
     [SerializeField] private Camera view;
@@ -29,7 +28,7 @@ public sealed class ParkHomePostNight : MonoBehaviour
     private bool campaign, busy, leaving, pointerMode;
     private float captionUntil, fade = 1;
     private Vector3 leftOpen, rightOpen, leftScale, rightScale;
-    private GUIStyle title, detail, note, button, subtitle;
+    private GUIStyle title, detail, button, subtitle;
 
     private void Start()
     {
@@ -249,7 +248,6 @@ public sealed class ParkHomePostNight : MonoBehaviour
         if (state == null) return;
         title ??= new GUIStyle(GUI.skin.label) { fontSize = 23, fontStyle = FontStyle.Bold, normal = { textColor = Paper } };
         detail ??= new GUIStyle(GUI.skin.label) { fontSize = 17, normal = { textColor = Paper } };
-        note ??= new GUIStyle(GUI.skin.label) { fontSize = 14, normal = { textColor = Muted } };
         button ??= new GUIStyle(GUI.skin.button) { fontSize = 17 };
         subtitle ??= new GUIStyle(detail) { alignment = TextAnchor.MiddleCenter };
         float scale = Mathf.Min(Screen.width / 1120f, Screen.height / 650f);
@@ -261,13 +259,12 @@ public sealed class ParkHomePostNight : MonoBehaviour
         {
             if (!state.ReadyForKnock)
             {
-                Fill(new Rect(22, 22, 345, 144), Ink);
+                Fill(new Rect(22, 22, 345, 120), Ink);
                 GUI.Label(new Rect(37, 25, 315, 34), "Дома", title);
                 GUI.Label(new Rect(37, 62, 315, 24), state.phoneCharging ? "✓ Телефон на зарядке" : "Поставить телефон на зарядку у входа", detail);
                 GUI.Label(new Rect(37, 86, 315, 24), state.curtainsClosed ? "✓ Шторы закрыты" : "Закрыть шторы в гостиной", detail);
                 GUI.Label(new Rect(37, 110, 315, 24), state.light == ApartmentEveningState.LightChoice.None ?
                     "Оставить свет у стола или в коридоре" : "✓ Свет выбран", detail);
-                GUI.Label(new Rect(37, 138, 315, 22), "WASD — идти · мышь — обзор · Tab — курсор", note);
             }
             else if (ReadyToLook)
             {
