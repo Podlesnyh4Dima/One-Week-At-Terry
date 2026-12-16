@@ -689,14 +689,18 @@ public sealed class ParkMainMenu : MonoBehaviour
     {
         GUI.Label(new Rect(72, 85, 460, 60), "ПОСТНАЙТЫ", panelTitle);
         GUI.Label(new Rect(590, 85, 460, 60), "МИНИ-ИГРЫ", panelTitle);
+        int visiblePosts = 0;
         int visibleGames = 0;
         for (int day = 1; day <= 7; day++)
         {
-            float y = 150 + (day - 1) * 50;
-            if (Row(new Rect(72, y, 440, 44), $"{day}. {PostTitles[day - 1]}"))
+            if (ParkProgress.PostNightUnlocked(day))
             {
-                Loading = true;
-                ParkNightShift.PlayExtra(day, false);
+                float y = 150 + visiblePosts++ * 50;
+                if (Row(new Rect(72, y, 440, 44), $"{day}. {PostTitles[day - 1]}"))
+                {
+                    Loading = true;
+                    ParkNightShift.PlayExtra(day, false);
+                }
             }
             if (!ParkNightShift.MiniGameUnlocked(day)) continue;
             float gameY = 150 + visibleGames * 50;
@@ -708,6 +712,8 @@ public sealed class ParkMainMenu : MonoBehaviour
                 ParkNightShift.PlayExtra(day, true);
             }
         }
+        if (visiblePosts == 0)
+            GUI.Label(new Rect(92, 157, 450, 56), "Пока нет пройденных постнайтов", body);
         if (visibleGames == 0)
             GUI.Label(new Rect(610, 157, 450, 56), "Пока нет открытых мини-игр", body);
         if (Row(new Rect(72, 524, 355, 44), "‹  Экстра")) OpenPage(Page.Extra);

@@ -54,8 +54,19 @@ public static class ParkProgress
         PlayerPrefs.Save();
     }
 
+    internal const string PostArchiveKey = "Terry.Extra.PostNights.v1";
+
+    public static bool PostNightUnlocked(int day) =>
+        day >= 1 && day <= 7 && (PlayerPrefs.GetInt(PostArchiveKey, 0) & (1 << (day - 1))) != 0;
+
+    private static void UnlockPostNight(int day)
+    {
+        PlayerPrefs.SetInt(PostArchiveKey, PlayerPrefs.GetInt(PostArchiveKey, 0) | (1 << (day - 1)));
+    }
+
     public static void CompleteFirstPostNight()
     {
+        UnlockPostNight(1);
         PlayerPrefs.SetInt(WalkKey, 1);
         PlayerPrefs.SetInt(ContinueKey, 2);
         PlayerPrefs.Save();
@@ -63,6 +74,7 @@ public static class ParkProgress
 
     public static void CompletePostNight(int day)
     {
+        UnlockPostNight(day);
         PlayerPrefs.SetInt(FinishedPostNightKey, day);
         PlayerPrefs.Save();
     }
@@ -77,6 +89,7 @@ public static class ParkProgress
 
     public static void CompleteBus()
     {
+        UnlockPostNight(2);
         PlayerPrefs.DeleteKey(BusKey);
         PlayerPrefs.Save();
     }
@@ -89,6 +102,7 @@ public static class ParkProgress
 
     public static void CompleteRecords()
     {
+        UnlockPostNight(3);
         PlayerPrefs.DeleteKey(RecordsKey);
         PlayerPrefs.Save();
     }

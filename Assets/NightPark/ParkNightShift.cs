@@ -83,13 +83,14 @@ public sealed class ParkNightShift : MonoBehaviour
 
     // Capture the old archive once, before the campaign can advance or reset.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static void ImportStoryGames()
+    private static void ImportExtraArchives()
     {
-        if (PlayerPrefs.HasKey(SecretKey)) return;
+        if (PlayerPrefs.HasKey(SecretKey) && PlayerPrefs.HasKey(ParkProgress.PostArchiveKey)) return;
         int found = 0;
         for (int day = 1; day <= LastNight; day++)
             if (PreviouslyUnlocked(day)) found |= 1 << (day - 1);
-        PlayerPrefs.SetInt(SecretKey, found);
+        if (!PlayerPrefs.HasKey(SecretKey)) PlayerPrefs.SetInt(SecretKey, found);
+        if (!PlayerPrefs.HasKey(ParkProgress.PostArchiveKey)) PlayerPrefs.SetInt(ParkProgress.PostArchiveKey, found);
         PlayerPrefs.Save();
     }
 
@@ -124,7 +125,7 @@ public sealed class ParkNightShift : MonoBehaviour
 
     internal static void PlayExtra(int day, bool mini)
     {
-        if (day < 1 || day > 7 || (mini && !MiniGameUnlocked(day))) return;
+        if (day < 1 || day > 7 || !(mini ? MiniGameUnlocked(day) : ParkProgress.PostNightUnlocked(day))) return;
         ExtraReplay = true;
         Time.timeScale = 1;
         if (mini && day < 7)
@@ -295,12 +296,13 @@ public sealed class ParkNightShift : MonoBehaviour
 
     public bool CheckEntry(int room)
     {
+        if (records) return false;
         if (IsPostNight)
         {
             postNight.OnSafeArrival(room);
             return false;
         }
-        if (IsPostNight || briefing || completed) return false;
+        if (briefing || completed) return false;
         var occupant = rules.Occupant(room);
         if (!occupant.HasValue) return false;
         FinishNight(NightTime < Duration, occupant);
